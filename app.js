@@ -28,7 +28,7 @@ const MASCOTS = window.CatArt.LIST.map(c => [c.id, c.name]);
 const OLD_CAT = { grey: 'mochi', black: 'luna', tabby: 'biscuit', white: 'snowball' };
 const SOUNDS = [['smoke', 'Smoke alarm'], ['klaxon', 'Klaxon horn'], ['panic', 'Panic siren'], ['buzzer', 'Game-show buzzer'], ['chaos', 'Chaos beeps'], ['radar', 'Hard radar'], ['digital', 'Digital beep']];
 /* Objects the offline detector (COCO-SSD) can recognise, bedroom-friendly only */
-const OBJECTS = [['bottle', 'Water bottle', 1], ['cup', 'Cup or mug', 1], ['laptop', 'Laptop', 1], ['keyboard', 'Keyboard', 1], ['mouse', 'Computer mouse', 1], ['book', 'Book', 1], ['clock', 'Clock', 1], ['scissors', 'Scissors', 1], ['toothbrush', 'Toothbrush', 1], ['backpack', 'Backpack', 1], ['handbag', 'Bag', 1], ['tie', 'Tie', 1], ['chair', 'Chair', 1], ['teddy bear', 'Teddy bear', 1], ['hair drier', 'Hair dryer', 0], ['vase', 'Vase', 0], ['suitcase', 'Suitcase', 0], ['sports ball', 'Ball', 0], ['tennis racket', 'Racket', 0], ['wine glass', 'Drinking glass', 0], ['cell phone', 'Another phone', 0], ['dining table', 'Desk or table', 0]];
+const OBJECTS = [['bottle', 'Water bottle', 1], ['cup', 'Cup or mug', 1], ['laptop', 'Laptop', 1], ['keyboard', 'Keyboard', 1], ['mouse', 'Computer mouse', 1], ['book', 'Book', 1], ['chair', 'Chair', 1], ['sports ball', 'Ball', 1], ['teddy bear', 'Teddy bear', 1], ['backpack', 'Backpack', 1], ['clock', 'Clock', 0], ['scissors', 'Scissors (hard)', 0], ['toothbrush', 'Toothbrush (hard)', 0], ['handbag', 'Bag (hard)', 0], ['tie', 'Tie (hard)', 0], ['hair drier', 'Hair dryer', 0], ['vase', 'Vase', 0], ['suitcase', 'Suitcase', 0], ['tennis racket', 'Racket', 0], ['wine glass', 'Drinking glass', 0], ['cell phone', 'Another phone', 0], ['dining table', 'Desk or table', 0]];
 const TYPES = { math: 'Math', photo: 'Photo hunt', squats: 'Squats', poses: 'Poses', qr: 'QR / barcode' };
 const BUILTIN_TPL = [
   { id: 'b1', name: 'Gentle start', challenges: [{ type: 'math', n: 5, level: 1 }] },
@@ -59,7 +59,7 @@ const DEF = {
     palette: 'bordeaux', font: 'Fredoka', mascot: 'mochi', keepAwake: false, escalate: true,
     sound: 'smoke', maxVol: 100, ramp: 30, vibrate: true, silence: 20, silenceExtend: true,
     snooze: false, snoozeMin: 1, order: 'random', leavePenalty: true, leaveType: 'random',
-    camMode: 'auto', holdSec: 3, squatDepth: 'normal',
+    camMode: 'auto', holdSec: 3, poseSet: 'upper', squatDepth: 'normal',
     chalMode: 'light', chalLight: 85, sunrise: true,
     checks: true, checkCount: 5, checkWindow: 15, checkAnswer: 60,
     celebrate: true, objects: Object.fromEntries(OBJECTS.map(o => [o[0], !!o[2]])),
@@ -79,6 +79,7 @@ function load() {
   if (OLD_CAT[S.settings.mascot]) S.settings.mascot = OLD_CAT[S.settings.mascot];
   if (!MASCOTS.some(m => m[0] === S.settings.mascot)) S.settings.mascot = 'mochi';
   if ((S.v || 1) < 2) { S.v = 2; S.settings.silenceExtend = true; S.settings.silence = Math.max(S.settings.silence, 20); S.settings.maxVol = 100; }
+  if (S.v < 3) { S.v = 3; S.settings.objects = clone(DEF.settings.objects); }
   const okS = id => SOUNDS.some(x => x[0] === id);
   if (!okS(S.settings.sound)) S.settings.sound = 'smoke';
   S.alarms.forEach(a => { if (a.sound && !okS(a.sound)) a.sound = ''; });
@@ -403,11 +404,12 @@ ${range('checkAnswer', 'Time to answer', 20, 120, 10, ' s', 'If time runs out th
 
 <div class="sec"><h2>Camera challenges</h2></div>
 <div class="card"><div class="row" style="flex-wrap:wrap"><div class="lb">Camera mode<small>Live is best. Photo mode works everywhere.</small></div>${seg('camMode', [['auto', 'Auto'], ['live', 'Live'], ['photo', 'Take photo']])}</div>
+<div class="row" style="flex-wrap:wrap"><div class="lb">Pose type<small>Upper body = only face, shoulders and hands need to be seen. Quiet, no bending.</small></div>${seg('poseSet', [['upper', 'Upper body'], ['all', 'Plus full body']])}</div>
 ${range('holdSec', 'Hold each pose', 2, 6, 1, ' s')}
 <div class="row" style="flex-wrap:wrap"><div class="lb">Squat depth</div>${seg('squatDepth', [['easy', 'Easy'], ['normal', 'Normal'], ['deep', 'Deep']])}</div>
 <div class="lb" style="margin:12px 0 4px">Photo hunt objects</div>
 <div class="objs">${OBJECTS.map(([k, l]) => `<label><input type="checkbox" data-obj="${k}" ${st.objects[k] ? 'checked' : ''}>${l}</label>`).join('')}</div>
-<p class="note">The free offline detector knows these objects. Pillow, shoe, lamp, towel, toothpaste, glasses and chargers are not in its list yet.</p></div>
+<p class="note">Objects marked hard are often missed by the free offline finder, so they start off. Pillow, shoe, lamp, towel, toothpaste, glasses and chargers are not in its list. Tip: good light and get close.</p></div>
 
 <div class="sec"><h2>QR and barcodes</h2><button class="btn sm" data-a="addqr">Add code</button></div>
 <div class="card">${S.qr.length ? S.qr.map(q => `<div class="row"><div class="lb">${esc(q.name)}<small>${esc(q.value.slice(0, 30))}</small></div><button class="btn sm danger" data-a="delqr" data-v="${q.id}">Remove</button></div>`).join('') : '<p class="note">Scan 2 to 5 of your own products (shampoo, toothpaste box, book). Put them in other places, like the bathroom, so you have to walk.</p>'}</div>
@@ -434,7 +436,7 @@ function stepEditor(c, i) {
   if (c.type === 'math') body = `<b>Math · ${c.n} problems</b><input type="range" min="5" max="20" value="${c.n}" data-ed="n" data-i="${i}"><div class="seg">${[1, 2, 3, 4, 5].map(l => `<button data-a="edlvl" data-i="${i}" data-v="${l}" class="${c.level === l ? 'on' : ''}">L${l}</button>`).join('')}</div><small style="color:var(--mut)">${LEVELS[c.level]}</small>`;
   else if (c.type === 'photo') body = `<b>Photo hunt · ${c.n} object${c.n > 1 ? 's' : ''}</b><input type="range" min="1" max="5" value="${c.n}" data-ed="n" data-i="${i}"><small style="color:var(--mut)">Wakey names a random object from your list</small>`;
   else if (c.type === 'squats') body = `<b>Squats · ${c.n}</b><input type="range" min="3" max="20" value="${c.n}" data-ed="n" data-i="${i}">`;
-  else if (c.type === 'poses') body = `<b>Poses · ${c.n} in a row</b><input type="range" min="3" max="10" value="${c.n}" data-ed="n" data-i="${i}"><small style="color:var(--mut)">Arms up, T-pose, toe touch, star and more</small>`;
+  else if (c.type === 'poses') body = `<b>Poses · ${c.n} in a row</b><input type="range" min="3" max="10" value="${c.n}" data-ed="n" data-i="${i}"><small style="color:var(--mut)">${set().poseSet === 'all' ? 'Upper-body and full-body poses' : 'Easy upper-body poses, fine sitting on your bed'}</small>`;
   else if (c.type === 'qr') {
     c.codes = (c.codes || []).filter(id => S.qr.some(q => q.id === id));
     body = `<b>Scan in order · ${c.codes.length} code${c.codes.length === 1 ? '' : 's'}</b>${S.qr.length ? S.qr.map(q => { const k = c.codes.indexOf(q.id); return `<button class="chip" style="margin:3px;padding:6px 10px;${k >= 0 ? 'background:var(--ac);color:var(--b1)' : ''}" data-a="edqr" data-i="${i}" data-v="${q.id}">${k >= 0 ? (k + 1) + '. ' : ''}${esc(q.name)}</button>`; }).join('') : '<small style="color:var(--mut)">Add codes in Settings first.</small>'}

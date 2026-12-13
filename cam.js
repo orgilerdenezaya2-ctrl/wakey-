@@ -54,7 +54,7 @@
     const mode = window.Wakey.S().settings.camMode;
     if (mode === 'photo' || LIVE_OK === false || !navigator.mediaDevices?.getUserMedia) return null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: facing === 'user' ? 640 : 1280 }, height: { ideal: facing === 'user' ? 480 : 720 } }, audio: false });
       const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.setAttribute('playsinline', ''); v.srcObject = stream;
       box.prepend(v); await v.play(); LIVE_OK = true;
       if (facing === 'user') box.classList.add('mirror');
@@ -79,20 +79,29 @@
   const P = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh: 24, lk: 25, rk: 26, la: 27, ra: 28 };
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const ang = (a, b, c) => { const v1 = [a.x - b.x, a.y - b.y], v2 = [c.x - b.x, c.y - b.y]; const d = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) + 1e-6); return Math.acos(Math.max(-1, Math.min(1, d))) * 180 / Math.PI; };
-  const vis = (L, ids) => ids.every(i => (L[i].visibility ?? 1) > .5);
+  const vis = (L, ids, th = .5) => ids.every(i => (L[i].visibility ?? 1) > th);
   function geo(L) {
     const ms = { x: (L[11].x + L[12].x) / 2, y: (L[11].y + L[12].y) / 2 }, mh = { x: (L[23].x + L[24].x) / 2, y: (L[23].y + L[24].y) / 2 };
     return { sw: dist(L[11], L[12]), torso: dist(ms, mh), ms, mh, knee: (ang(L[23], L[25], L[27]) + ang(L[24], L[26], L[28])) / 2 };
   }
+  /* Upper-body poses: only face, shoulders and arms must be visible. Quiet, no bending, fine sitting on the bed. */
+  const U = [0, 11, 12, 15, 16], UE = [0, 11, 12, 13, 14, 15, 16];
+  const sy = L => (L[11].y + L[12].y) / 2;
   const POSES = [
-    { id: 'armsup', name: 'Arms up', tip: 'Both hands high above your head', need: [0, 11, 12, 15, 16], ok: (L, g) => L[15].y < L[0].y && L[16].y < L[0].y, fig: 'M50 30L30 6M50 30L70 6M50 30v34M50 64l-12 30M50 64l12 30' },
-    { id: 'tpose', name: 'T-pose', tip: 'Arms straight out to the sides', need: [11, 12, 15, 16], ok: (L, g) => Math.abs(L[15].y - L[11].y) < g.torso * .25 && Math.abs(L[16].y - L[12].y) < g.torso * .25 && Math.abs(L[15].x - L[16].x) > g.sw * 2.4, fig: 'M50 30H12M50 30H88M50 30v34M50 64l-12 30M50 64l12 30' },
-    { id: 'toe', name: 'Toe touch', tip: 'Bend down, hands below your knees', need: [15, 16, 25, 26], ok: L => L[15].y > L[25].y && L[16].y > L[26].y, fig: 'M30 60L40 88M30 60L46 90M30 60L70 50M70 50l-10 44M70 50l8 44', head: [26, 64] },
-    { id: 'star', name: 'Star pose', tip: 'Jumping-jack shape: arms up and out, feet wide (no jumping!)', need: [11, 12, 15, 16, 27, 28], ok: (L, g) => L[15].y < L[11].y && L[16].y < L[12].y && Math.abs(L[15].x - L[16].x) > g.sw * 2 && Math.abs(L[27].x - L[28].x) > g.sw * 1.3, fig: 'M50 30L24 8M50 30L76 8M50 30v34M50 64L26 94M50 64l24 30' },
-    { id: 'head', name: 'Hands on head', tip: 'Put both hands on top of your head', need: [0, 11, 12, 15, 16], ok: (L, g) => [15, 16].every(i => L[i].y < (L[11].y + L[12].y) / 2 && Math.abs(L[i].x - L[0].x) < g.sw * 1.1 && L[i].y > L[0].y - g.torso * .8), fig: 'M50 30L34 22L44 10M50 30L66 22L56 10M50 30v34M50 64l-12 30M50 64l12 30' },
-    { id: 'hips', name: 'Hands on hips', tip: 'Hands on your hips, elbows out', need: [11, 12, 13, 14, 15, 16, 23, 24], ok: (L, g) => [[15, 23], [16, 24]].every(([w, hp]) => dist(L[w], L[hp]) < g.torso * .45) && Math.abs(L[13].x - L[14].x) > g.sw * 1.3, fig: 'M50 30L30 46L42 62M50 30L70 46L58 62M50 30v34M50 64l-12 30M50 64l12 30' },
-    { id: 'squathold', name: 'Squat hold', tip: 'Sit down low and stay there', need: [23, 24, 25, 26, 27, 28], ok: (L, g) => g.knee < 125, fig: 'M50 34L72 40M50 34L74 46M50 34L44 60M44 60L66 66L60 94M44 60L60 70L56 94', head: [50, 20] },
-    { id: 'rocket', name: 'One arm up', tip: 'One hand high up, the other hand down', need: [0, 11, 12, 15, 16], ok: (L, g) => (L[15].y < L[0].y) !== (L[16].y < L[0].y) && Math.max(L[15].y, L[16].y) > (L[11].y + L[12].y) / 2, fig: 'M50 30L64 4M50 30L40 58M50 30v34M50 64l-12 30M50 64l12 30' },
+    { id: 'armsup', name: 'Arms up', tip: 'Both hands up above your head', need: U, ok: (L, g) => L[15].y < L[0].y && L[16].y < L[0].y, fig: 'M50 30L30 6M50 30L70 6BODY' },
+    { id: 'tpose', name: 'T-pose', tip: 'Arms straight out to the sides', need: U, ok: (L, g) => Math.abs(L[15].y - sy(L)) < g.sw * .7 && Math.abs(L[16].y - sy(L)) < g.sw * .7 && Math.abs(L[15].x - L[16].x) > g.sw * 2, fig: 'M50 30H12M50 30H88BODY' },
+    { id: 'head', name: 'Hands on head', tip: 'Put both hands on top of your head', need: U, ok: (L, g) => [15, 16].every(i => L[i].y < sy(L) && Math.abs(L[i].x - L[0].x) < g.sw * 1.4), fig: 'M50 30L34 22L44 10M50 30L66 22L56 10BODY' },
+    { id: 'rocket', name: 'One arm up', tip: 'One hand high up, the other one down', need: U, ok: (L, g) => (L[15].y < L[0].y) !== (L[16].y < L[0].y) && Math.max(L[15].y, L[16].y) > sy(L), fig: 'M50 30L64 4M50 30L40 58BODY' },
+    { id: 'cross', name: 'Cross your arms', tip: 'Make a big X with your arms in front of your chest', need: U, ok: (L, g) => Math.sign(L[15].x - L[16].x) !== Math.sign(L[11].x - L[12].x) && L[15].y > sy(L) - g.sw * .3 && L[16].y > sy(L) - g.sw * .3, fig: 'M50 30L68 52M50 30L32 52M38 40L64 54M62 40L36 54BODY' },
+    { id: 'shoulders', name: 'Touch your shoulders', tip: 'Left hand on left shoulder, right hand on right shoulder', need: U, ok: (L, g) => dist(L[15], L[11]) < g.sw * .75 && dist(L[16], L[12]) < g.sw * .75, fig: 'M50 30L36 46L38 30M50 30L64 46L62 30BODY' },
+    { id: 'muscle', name: 'Strong arms', tip: 'Elbows out at shoulder height, fists up (like a bodybuilder)', need: UE, ok: (L, g) => Math.abs(L[13].x - L[14].x) > g.sw * 1.6 && L[15].y < L[13].y - g.sw * .45 && L[16].y < L[14].y - g.sw * .45 && L[13].y < sy(L) + g.sw * .8 && L[14].y < sy(L) + g.sw * .8, fig: 'M50 30H26L24 12M50 30H74L76 12BODY' },
+    { id: 'cheeks', name: 'Hands on cheeks', tip: 'Put both hands on your cheeks', need: U, ok: (L, g) => dist(L[15], L[0]) < g.sw * 1.1 && dist(L[16], L[0]) < g.sw * 1.1, fig: 'M50 30L38 40L42 20M50 30L62 40L58 20BODY' },
+  ].map(p => ({ ...p, fig: p.fig.replace('BODY', 'M50 30v34M50 64l-12 30M50 64l12 30') }));
+  /* Full-body poses (optional in Settings): need hips and legs in view */
+  const POSES_FULL = [
+    { id: 'toe', name: 'Toe touch', tip: 'Bend down, hands lower than your hips', need: [11, 12, 15, 16, 23, 24], ok: (L, g) => L[15].y > g.mh.y + g.torso * .25 && L[16].y > g.mh.y + g.torso * .25, fig: 'M30 60L40 88M30 60L46 90M30 60L70 50M70 50l-10 44M70 50l8 44', head: [26, 64] },
+    { id: 'star', name: 'Star pose', tip: 'Arms up and out, feet wide (no jumping!)', need: [11, 12, 15, 16, 27, 28], ok: (L, g) => L[15].y < sy(L) - g.sw * .4 && L[16].y < sy(L) - g.sw * .4 && Math.abs(L[15].x - L[16].x) > g.sw * 1.8 && Math.abs(L[27].x - L[28].x) > g.sw * 1.1, fig: 'M50 30L24 8M50 30L76 8M50 30v34M50 64L26 94M50 64l24 30' },
+    { id: 'squathold', name: 'Squat hold', tip: 'Sit down low and stay there', need: [23, 24, 25, 26, 27, 28], ok: (L, g) => g.knee < 130, fig: 'M50 34L72 40M50 34L74 46M50 34L44 60M44 60L66 66L60 94M44 60L60 70L56 94', head: [50, 20] },
   ];
   const figSVG = p => `<svg class="posefig" viewBox="0 0 100 100"><circle cx="${p.head ? p.head[0] : 50}" cy="${p.head ? p.head[1] : 18}" r="9" fill="currentColor"/><path d="${p.fig}" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
   const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
@@ -122,12 +131,12 @@
   /* ---------- photo hunt ---------- */
   function mountPhoto(host, step, api) {
     const objs = api.objects.length ? api.objects : [['bottle', 'Water bottle'], ['cup', 'Cup or mug'], ['book', 'Book']];
-    step.targets ||= []; step.swaps ??= 3;
+    step.targets ||= []; step.swaps ??= 5;
     const newTarget = () => { const cur = step.targets[step.done]; const pool = objs.filter(o => o[0] !== cur && !step.targets.includes(o[0])); step.targets[step.done] = (pool.length ? pool : objs)[Math.floor(Math.random() * (pool.length || objs.length))][0]; };
     if (!step.targets[step.done]) newTarget();
     const label = k => (objs.find(o => o[0] === k) || [k, k])[1];
     const ui = shell(host, '');
-    let alive = true, cam = null, hits = 0, raf = 0, busy = false, last = 0, model = null;
+    let alive = true, cam = null, hits = 0, raf = 0, busy = false, last = 0, model = null; const zc = document.createElement('canvas');
     const showTarget = () => { ui.target.innerHTML = `Find: ${escT(label(step.targets[step.done]))}<small class="mut">Point the back camera at it</small>`; };
     const swapBtn = () => step.swaps > 0 ? `<button class="btn ghost sm" id="swap">Swap object (${step.swaps} left)</button>` : '';
     const found = () => {
@@ -145,8 +154,8 @@
       if (!alive) { cam && cam.stop(); return; }
       if (!cam) {
         photoFallback(ui, 'environment', async img => {
-          const r = await model.detect(img, 10, .35); const t = step.targets[step.done];
-          if (r.some(x => x.class === t && x.score > .45)) { ui.msg(''); found(); } else ui.msg(`I can't see a ${label(t).toLowerCase()}. I see: ${r.map(x => x.class).join(', ') || 'nothing'}. Try again.`);
+          const r = await model.detect(img, 10, .2); const t = step.targets[step.done];
+          if (r.some(x => x.class === t && x.score > .3)) { ui.msg(''); found(); } else ui.msg(`I can't see a ${label(t).toLowerCase()}. I see: ${r.map(x => x.class).join(', ') || 'nothing'}. Try again.`);
         });
         ui.foot.insertAdjacentHTML('beforeend', swapBtn()); bindSwap(); return;
       }
@@ -155,10 +164,21 @@
         if (!alive) return; raf = requestAnimationFrame(loop);
         if (busy || performance.now() - last < 350 || !cam.v.videoWidth) return; busy = true; last = performance.now();
         try {
-          const r = await model.detect(cam.v, 8, .35), t = step.targets[step.done];
+          const t = step.targets[step.done], vw = cam.v.videoWidth, vh = cam.v.videoHeight;
+          let r = await model.detect(cam.v, 10, .2);
+          if (!r.some(x => x.class === t && x.score > .3)) {
+            /* zoom: look again at the middle of the picture, so small things like scissors look bigger */
+            const cw = vw * .55, ch = vh * .55, ox = (vw - cw) / 2, oy = (vh - ch) / 2;
+            zc.width = cw; zc.height = ch; zc.getContext('2d').drawImage(cam.v, ox, oy, cw, ch, 0, 0, cw, ch);
+            const r2 = (await model.detect(zc, 10, .2)).map(x => ({ ...x, bbox: [x.bbox[0] + ox, x.bbox[1] + oy, x.bbox[2], x.bbox[3]] }));
+            r = r.concat(r2);
+          }
           const cv = ui.cv; cv.width = cam.v.videoWidth; cv.height = cam.v.videoHeight; const c = cv.getContext('2d'); c.lineWidth = 4; c.font = '600 18px sans-serif';
           for (const x of r) { const [bx, by, bw, bh] = x.bbox; const hit = x.class === t; c.strokeStyle = hit ? acCol() : 'rgba(255,255,255,.5)'; c.strokeRect(bx, by, bw, bh); c.fillStyle = c.strokeStyle; c.fillText(hit ? label(t) : x.class, bx + 6, by + 20); }
-          if (r.some(x => x.class === t && x.score > .5)) { hits++; ui.msg('Got it… hold still'); if (hits >= 2) found(); } else { hits = 0; ui.msg(r.length ? `I see: ${[...new Set(r.map(x => x.class))].join(', ')}` : 'Looking…'); }
+          const best = Math.max(0, ...r.filter(x => x.class === t).map(x => x.score));
+          if (best > .5) found();
+          else if (best > .25) { hits++; ui.msg('Almost… hold still'); if (hits >= 2) found(); }
+          else { hits = 0; const seen = [...new Set(r.filter(x => x.score > .35).map(x => x.class))]; ui.msg(seen.length ? `I see: ${seen.join(', ')}. Get closer to the ${label(t).toLowerCase()}.` : `Fill the picture with the ${label(t).toLowerCase()}. Good light helps.`); }
         } catch (e) { }
         busy = false;
       };
@@ -213,11 +233,11 @@
 
   /* ---------- poses ---------- */
   function mountPoses(host, step, api) {
-    if (!step.seq || step.seq.length < step.total) { step.seq = []; let prev = ''; for (let i = 0; i < step.total; i++) { const pool = POSES.filter(p => p.id !== prev); const p = pool[Math.floor(Math.random() * pool.length)]; step.seq.push(p.id); prev = p.id; } window.Wakey.save(); }
+    if (!step.seq || step.seq.length < step.total) { step.seq = []; let prev = ''; for (let i = 0; i < step.total; i++) { const all = api.settings.poseSet === 'all' ? POSES.concat(POSES_FULL) : POSES; const pool = all.filter(p => p.id !== prev); const p = pool[Math.floor(Math.random() * pool.length)]; step.seq.push(p.id); prev = p.id; } window.Wakey.save(); }
     const holdMs = api.settings.holdSec * 1000;
     const ui = shell(host, '');
     let alive = true, cam = null, raf = 0, held = 0, lastOk = 0, lastT = 0;
-    const cur = () => POSES.find(p => p.id === step.seq[step.done]) || POSES[0];
+    const cur = () => POSES.concat(POSES_FULL).find(p => p.id === step.seq[step.done]) || POSES[0];
     const showT = () => { const p = cur(); ui.target.innerHTML = `<div style="display:flex;align-items:center;gap:10px;justify-content:center">${figSVG(p).replace('class="posefig"', 'class="posefig" style="width:76px;height:76px;margin:0"')}<div style="text-align:left">${escT(p.name)}<small class="mut">${escT(p.tip)}</small></div></div>`; };
     const ring = f => { let r = ui.box.querySelector('.holdring'); if (!r) { r = document.createElement('div'); r.className = 'holdring'; ui.box.appendChild(r); } r.innerHTML = `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="rgba(0,0,0,.5)" stroke="rgba(255,255,255,.25)" stroke-width="4"/><circle cx="20" cy="20" r="16" fill="none" stroke="${acCol()}" stroke-width="4" stroke-dasharray="${f * 100.5} 200" transform="rotate(-90 20 20)" stroke-linecap="round"/></svg>`; };
     const done = () => { api.sound.ding(); api.bump('poses'); held = 0; api.progress(1); if (alive && step.done < step.total) showT(); };
@@ -231,7 +251,7 @@
       if (!cam) {
         photoFallback(ui, 'user', async img => {
           const r = await poseOn(img, true), L = r.landmarks && r.landmarks[0], p = cur();
-          if (!L || !vis(L, p.need)) return ui.msg('I need to see your whole body. Try again.');
+          if (!L || !vis(L, p.need, .3)) return ui.msg('I need to see your face, shoulders and hands. Try again.');
           if (p.ok(L, geo(L))) { ui.msg('Perfect pose!'); done(); } else ui.msg('Not quite. Look at the picture and try again.');
         }, 'Take photo of the pose');
         return;
@@ -243,9 +263,9 @@
         let r; try { r = await poseOn(cam.v, false); } catch (e) { return; }
         const L = r.landmarks && r.landmarks[0], p = cur(), now = performance.now(), dt = lastT ? now - lastT : 0; lastT = now;
         drawPose(ui.cv, L, cam.v.videoWidth, cam.v.videoHeight, acCol());
-        if (!L || !vis(L, p.need)) { ui.msg('Step back so I can see you'); held = Math.max(0, held - dt * 2); ring(held / holdMs); return; }
-        if (p.ok(L, geo(L))) { lastOk = now; held += dt; ui.msg(`Hold it… ${Math.max(0, Math.ceil((holdMs - held) / 1000))}`); }
-        else if (now - lastOk > 350) { held = Math.max(0, held - dt * 2); ui.msg(p.tip); }
+        if (!L || !vis(L, p.need, .3)) { ui.msg(POSES_FULL.includes(p) ? 'Step back so I can see your whole body' : 'Show your face, shoulders and both hands'); if (now - lastOk > 1200) held = Math.max(0, held - dt * .5); ring(held / holdMs); return; }
+        if (p.ok(L, geo(L))) { lastOk = now; held += Math.min(dt, 250); ui.msg(`Hold it… ${Math.max(0, Math.ceil((holdMs - held) / 1000))}`); }
+        else if (now - lastOk > 1000) { held = Math.max(0, held - dt * .5); ui.msg(p.tip); } else { held += Math.min(dt, 250); }
         ring(Math.min(1, held / holdMs));
         if (held >= holdMs) done();
       };
@@ -311,5 +331,6 @@
     })();
   };
   CamUI.POSES = POSES;
+  CamUI._test = async img => { const r = await poseOn(img, true), L = r.landmarks && r.landmarks[0]; if (!L) return 'no person'; const g = geo(L); return POSES.concat(POSES_FULL).map(p => `${p.id}:${vis(L, p.need, .3) ? (p.ok(L, g) ? 'YES' : 'no') : 'hidden'}`).join(' '); };
   window.CamUI = CamUI;
 })();

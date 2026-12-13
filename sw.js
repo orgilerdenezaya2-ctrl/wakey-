@@ -1,5 +1,5 @@
 /* Wakey service worker: offline app shell + cached models */
-const V = 'wakey-v1';
+const V = 'wakey-v2';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'cam.js', 'cats.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
