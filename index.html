@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Wakey</title>
+<meta name="claude:search" content="Wakey is a challenge alarm clock with a sleepy cat mascot. You set alarms that only stop after math problems, photo hunts, squats, poses and QR scans, then answer awake checks to keep a daily streak. Dark burgundy look with switchable palettes, like a wake-up challenge app.">
+<meta name="theme-color" content="#0d0809">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@500;700;800&family=Baloo+2:wght@500;600;700&family=Quicksand:wght@500;600;700&family=Comfortaa:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app"><div class="boot">Waking up Wakey…</div></div>
+<div id="layer"></div>
+<div id="toast"></div>
+<canvas id="confetti"></canvas>
+<input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
+<script src="cats.js"></script>
+<script src="app.js"></script>
+<script src="cam.js"></script>
+</body>
+</html>
