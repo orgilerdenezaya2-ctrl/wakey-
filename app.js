@@ -301,21 +301,19 @@ function render() {
   const view = { home: viewHome, streak: viewStreak, widgets: viewWidgets, settings: viewSettings }[TAB]();
   app.innerHTML = `<header class="top">${logoSVG()}<h1>Wakey</h1><button class="pill" data-a="tab" data-v="streak">${IC.flame}${s.count}</button><button class="pet" id="pet" data-a="pet" aria-label="Pet the cat">${catSVG(set().mascot, PET.mood || mood(), 'petcat')}<span class="bubble" id="bubble"></span></button></header>${view}
 <nav>${[['home', 'Alarms', IC.home], ['streak', 'Streak', IC.flame], ['widgets', 'Widgets', IC.grid], ['settings', 'Settings', IC.gear]].map(([k, n, i]) => `<button data-a="tab" data-v="${k}" class="${TAB === k ? 'on' : ''}">${i}${n}</button>`).join('')}</nav>
-${TAB === 'home' ? '<button class="fab" data-a="new" aria-label="New alarm">+</button>' : ''}`;
+`;
   armBanner();
 }
 function nextHTML() {
-  const nx = nextAlarm(), n = new Date();
-  if (!nx) return `<div class="nlbl">No alarm on</div><div class="ntime">--:--</div><div class="nsub">Tap + to add one</div>`;
-  const day = dkey(nx.d) === today() ? 'Today' : dkey(nx.d) === dkey(new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1)) ? 'Tomorrow' : nx.d.toLocaleDateString('en-GB', { weekday: 'long' });
-  return `<div class="nlbl">Next alarm · ${day} · ${esc(nx.a.label || 'Alarm')}</div><div class="ntime">${nx.a.time}</div><div class="nsub">Rings in <b>${untilText(nx.d)}</b></div>`;
+  const nx = nextAlarm();
+  return nx ? `${IC.bolt.replace('<svg', '<svg width="20" height="20" style="color:var(--ac);flex:none"')}<span>Next alarm rings in <b>${untilText(nx.d)}</b></span>` : `<span>No alarm on</span>`;
 }
 function viewHome() {
   const st = set(), n = new Date(), nx = nextAlarm();
   const alarms = [...S.alarms].sort((a, b) => a.time.localeCompare(b.time));
-  return `<section class="hero" id="nxt">${nextHTML()}</section>
+  return `<div class="nextline" id="nxt">${nextHTML()}</div>
 <div class="row" style="padding:6px 2px"><div class="lb">Keep screen on<small>Alarms only ring while Wakey is open. Leave it open and charging.</small></div><label class="sw"><input type="checkbox" data-s="keepAwake" ${st.keepAwake ? 'checked' : ''}><span></span></label></div>
-<div class="sec"><h2>Your alarms</h2><span class="mut" style="color:var(--mut);font-size:14px">${S.alarms.filter(a => a.enabled).length} on</span></div>
+<div class="sec"><h2>Your alarms</h2><button class="btn sm ac" data-a="new">+ New alarm</button></div>
 ${alarms.length ? alarms.map(a => `<div class="card alarm ${a.enabled ? '' : 'off'}">
 <button style="text-align:left;display:flex;gap:12px;align-items:center;flex:1" data-a="edit" data-v="${a.id}"><span class="t">${a.time}</span><span class="meta"><b>${esc(a.label || 'Alarm')}</b>${daysText(a.days)}<span class="chips">${a.challenges.map(c => `<span class="chip">${chalShort(c)}</span>`).join('')}</span></span></button>
 <label class="sw"><input type="checkbox" data-a2="toggle" data-v="${a.id}" ${a.enabled ? 'checked' : ''} aria-label="Alarm on"><span></span></label></div>`).join('')
@@ -420,7 +418,7 @@ ${range('holdSec', 'Hold each pose', 2, 6, 1, ' s')}
 <div class="sec"><h2>Install</h2></div>
 <div class="card"><p class="note" style="margin-top:0">In Chrome: menu (⋮) → <b>Add to Home screen</b> → Install. Wakey then opens like an app.</p>
 <button class="btn sm danger" data-a="reset">Erase all data</button></div>
-<p class="note" style="text-align:center">Wakey web test version 1.3</p>`;
+<p class="note" style="text-align:center">Wakey web test version 1.4</p>`;
 }
 
 /* ---------- alarm editor ---------- */
@@ -831,6 +829,6 @@ load(); applyTheme(); render();
 if (S.session) { if (S.session.phase === 'done') renderDone(); else renderTapToResume(); }
 setInterval(tick, 1000); tick(); keepAwake();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
-window.WAKEY_VERSION = '1.3';
+window.WAKEY_VERSION = '1.4';
 if ('serviceWorker' in navigator) { let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rl || !navigator.serviceWorker.controller) return; rl = true; if (!S.session) location.reload(); }); }
 window.Wakey = { S: () => S, startSession, save, render };

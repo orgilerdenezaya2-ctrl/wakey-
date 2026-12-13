@@ -206,3 +206,5 @@ select,input[type=text]{background:var(--card2);border:0;border-radius:12px;padd
 @keyframes pwig{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
 @keyframes pstr{30%{transform:scale(1.12,.82)}60%{transform:scale(.9,1.18) translateY(-4px)}}
 @keyframes heart{from{opacity:1;transform:translateY(0) scale(.6)}to{opacity:0;transform:translateY(-50px) scale(1.2)}}
+.nextline{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:16px;padding:10px 14px;font-size:16px;margin:2px 0 6px}
+.nextline b{color:var(--ac)}
