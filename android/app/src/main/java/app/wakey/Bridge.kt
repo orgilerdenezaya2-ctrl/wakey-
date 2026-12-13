@@ -1,0 +1,57 @@
+package app.wakey
+
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import android.webkit.JavascriptInterface
+import org.json.JSONObject
+
+/** Methods the web app calls as window.WakeyNative.* */
+class Bridge(private val a: MainActivity) {
+    private val c get() = a.applicationContext
+
+    @JavascriptInterface fun isNative() = true
+    @JavascriptInterface fun setAlarms(json: String) = Alarms.save(c, json)
+    @JavascriptInterface fun setChecks(json: String) = Alarms.saveChecks(c, json)
+    @JavascriptInterface fun setSettings(json: String) { Alarms.prefs(c).edit().putString("settings", json).apply() }
+    @JavascriptInterface fun updateWidgets(json: String) { Alarms.prefs(c).edit().putString("widget", json).apply(); Widgets.updateAll(c) }
+    @JavascriptInterface fun ringStart(sound: String, quick: Boolean) { RingService.start(c, sound, quick, "") }
+    @JavascriptInterface fun ringMute(on: Boolean) = RingService.send(c, "mute", on)
+    @JavascriptInterface fun ringStop() = RingService.send(c, "stop")
+    @JavascriptInterface fun isRinging() = RingService.ringing
+    @JavascriptInterface fun setLock(on: Boolean) = a.setLocked(on)
+
+    /** The alarm that opened the app ("" if none). Only counts if it fired in the last 30 minutes. */
+    @JavascriptInterface fun takeLaunchAlarm(): String {
+        val p = Alarms.prefs(c); val id = p.getString("launchAlarm", "") ?: ""
+        val at = p.getLong("launchAt", 0)
+        p.edit().remove("launchAlarm").apply()
+        return if (id.isNotEmpty() && System.currentTimeMillis() - at < 30 * 60 * 1000) id else ""
+    }
+
+    @JavascriptInterface fun setupStatus(): String {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        val pm = c.getSystemService(PowerManager::class.java)
+        return JSONObject()
+            .put("notifications", nm.areNotificationsEnabled())
+            .put("exact", Alarms.canExact(c))
+            .put("fullscreen", if (Build.VERSION.SDK_INT >= 34) nm.canUseFullScreenIntent() else true)
+            .put("battery", pm.isIgnoringBatteryOptimizations(c.packageName))
+            .toString()
+    }
+
+    @JavascriptInterface fun openSetup(what: String) {
+        val pkg = Uri.parse("package:" + c.packageName)
+        val i = when (what) {
+            "exact" -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg) else null
+            "fullscreen" -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg) else null
+            "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
+            else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
+        } ?: Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
+        try { a.startActivity(i) } catch (e: Exception) { try { a.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) } catch (e2: Exception) { } }
+    }
+}

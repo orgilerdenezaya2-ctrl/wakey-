@@ -1,0 +1,34 @@
+name: Build Android app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bundle the web app into the APK
+        run: |
+          mkdir -p android/app/src/main/assets/web
+          cp -r index.html style.css app.js cam.js cats.js manifest.json icons models vendor android/app/src/main/assets/web/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build
+        run: gradle -p android assembleRelease --stacktrace
+      - name: Rename
+        run: cp android/app/build/outputs/apk/release/app-release.apk wakey.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Wakey 1.0.${{ github.run_number }}
+          body: Android app. On your phone, download wakey.apk and open it to install.
+          files: wakey.apk
+          make_latest: true
