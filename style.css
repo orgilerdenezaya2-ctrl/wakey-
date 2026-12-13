@@ -208,3 +208,6 @@ select,input[type=text]{background:var(--card2);border:0;border-radius:12px;padd
 @keyframes heart{from{opacity:1;transform:translateY(0) scale(.6)}to{opacity:0;transform:translateY(-50px) scale(1.2)}}
 .nextline{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:16px;padding:10px 14px;font-size:16px;margin:2px 0 6px}
 .nextline b{color:var(--ac)}
+.ov.flash{animation:flash .9s steps(1) infinite}
+@keyframes flash{0%{background:#fff;--cink:#2a0a12;--cmut:#6b3a44}50%{background:var(--b2);--cink:#fff;--cmut:#f3d6dc}}
+.petcat{transition:transform .25s ease-out}

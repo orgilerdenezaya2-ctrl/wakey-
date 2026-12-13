@@ -32,6 +32,8 @@ const OBJECTS = [['bottle', 'Water bottle', 1], ['cup', 'Cup or mug', 1], ['lapt
 const TYPES = { math: 'Math', qr: 'QR / barcode', squats: 'Squats', poses: 'Poses' };
 const TYPE_NAMES = { ...TYPES, photo: 'Photo hunt' };
 const BUILTIN_TPL = [
+  { id: 'b6', name: 'Math + QR', challenges: [{ type: 'math', n: 10, level: 3 }, { type: 'qr', codes: [] }] },
+  { id: 'b7', name: 'Math + squats', challenges: [{ type: 'math', n: 10, level: 3 }, { type: 'squats', n: 5 }] },
   { id: 'b1', name: 'Gentle start', challenges: [{ type: 'math', n: 5, level: 1 }] },
   { id: 'b2', name: 'Brain + body', challenges: [{ type: 'math', n: 10, level: 3 }, { type: 'squats', n: 5 }] },
   { id: 'b3', name: 'Quiet bedroom', challenges: [{ type: 'math', n: 10, level: 4 }, { type: 'poses', n: 5 }, { type: 'qr', codes: [] }] },
@@ -60,7 +62,7 @@ const DEF = {
     sound: 'smoke', maxVol: 100, ramp: 30, vibrate: true, silence: 20, silenceExtend: true,
     snooze: false, snoozeMin: 1, order: 'random', leavePenalty: true, leaveType: 'random',
     camMode: 'auto', holdSec: 3, poseSet: 'upper', squatDepth: 'normal',
-    chalMode: 'light', chalLight: 85, sunrise: true,
+    chalMode: 'light', chalLight: 85, sunrise: true, flash: true,
     checks: true, checkCount: 5, checkWindow: 15, checkAnswer: 60,
     celebrate: true, objects: Object.fromEntries(OBJECTS.map(o => [o[0], !!o[2]])),
   },
@@ -86,7 +88,7 @@ function load() {
   if (S.v < 4) { S.v = 4; S.alarms.forEach(a => { a.challenges = a.challenges.map(c => c.type === 'photo' ? { type: 'qr', codes: [] } : c); }); S.templates.forEach(t => { t.challenges = t.challenges.map(c => c.type === 'photo' ? { type: 'qr', codes: [] } : c); }); if (S.settings.leaveType === 'photo') S.settings.leaveType = 'random'; }
   if (S.session) S.session.steps = S.session.steps.map(st => st.type !== 'photo' ? st : S.qr.length ? { type: 'qr', total: Math.min(5, S.qr.length), codes: S.qr.slice(0, 5).map(q => q.id), done: 0 } : { type: 'math', total: 5, level: 3, done: 0 });
   if (!S.alarms.length && !S.seenIntro) {
-    S.alarms.push({ id: uid(), time: '07:00', label: 'Morning', days: [1, 2, 3, 4, 5], enabled: true, sound: '', challenges: clone(BUILTIN_TPL[2].challenges) });
+    S.alarms.push({ id: uid(), time: '07:00', label: 'Morning', days: [1, 2, 3, 4, 5], enabled: true, sound: '', challenges: clone(BUILTIN_TPL.find(t => t.id === 'b3').challenges) });
     S.seenIntro = true;
   }
 }
@@ -299,7 +301,7 @@ function render() {
   const app = $('#app');
   const s = streakInfo();
   const view = { home: viewHome, streak: viewStreak, widgets: viewWidgets, settings: viewSettings }[TAB]();
-  app.innerHTML = `<header class="top">${logoSVG()}<h1>Wakey</h1><button class="pill" data-a="tab" data-v="streak">${IC.flame}${s.count}</button><button class="pet" id="pet" data-a="pet" aria-label="Pet the cat">${catSVG(set().mascot, PET.mood || mood(), 'petcat')}<span class="bubble" id="bubble"></span></button></header>${view}
+  app.innerHTML = `<header class="top">${logoSVG()}<h1>Wakey</h1><button class="pill" data-a="tab" data-v="streak">${IC.flame}${s.count}</button><button class="pet" id="pet" data-a="pet" aria-label="Pet the cat">${catSVG(set().mascot, petMood(), 'petcat')}<span class="bubble" id="bubble"></span></button></header>${view}
 <nav>${[['home', 'Alarms', IC.home], ['streak', 'Streak', IC.flame], ['widgets', 'Widgets', IC.grid], ['settings', 'Settings', IC.gear]].map(([k, n, i]) => `<button data-a="tab" data-v="${k}" class="${TAB === k ? 'on' : ''}">${i}${n}</button>`).join('')}</nav>
 `;
   armBanner();
@@ -391,7 +393,8 @@ ${sw('leavePenalty', 'Leaving the app adds a challenge')}
 <div class="card"><p class="note" style="margin-top:0">Bright light helps your body stop making sleep hormone (melatonin), so you wake up faster.</p>
 <div class="row"><div class="lb">Challenge theme</div>${seg('chalMode', [['light', 'Light'], ['dark', 'Dark']])}</div>
 ${range('chalLight', 'Light intensity', 10, 100, 5, '%', 'How bright the challenge screen is')}
-${sw('sunrise', 'Sunrise fade', 'Screen slowly gets brighter while ringing')}
+${sw('flash', 'Flash the screen while ringing', 'Bright white and burgundy flashes until you press Start')}
+${sw('sunrise', 'Sunrise fade', 'Screen slowly gets brighter while ringing (when flash is off)')}
 <div class="row"><button class="btn sm ghost" data-a="lightpreview">Preview for 3 s</button></div>
 <p class="note">A web page can't change your phone's real brightness. The Android app can. For now, set your phone brightness high.</p></div>
 
@@ -418,7 +421,7 @@ ${range('holdSec', 'Hold each pose', 2, 6, 1, ' s')}
 <div class="sec"><h2>Install</h2></div>
 <div class="card"><p class="note" style="margin-top:0">In Chrome: menu (⋮) → <b>Add to Home screen</b> → Install. Wakey then opens like an app.</p>
 <button class="btn sm danger" data-a="reset">Erase all data</button></div>
-<p class="note" style="text-align:center">Wakey web test version 1.4</p>`;
+<p class="note" style="text-align:center">Wakey web test version 1.5</p>`;
 }
 
 /* ---------- alarm editor ---------- */
@@ -426,7 +429,7 @@ let ED = null;
 function openEditor(id) {
   const a = S.alarms.find(x => x.id === id);
   const n = new Date(); n.setMinutes(n.getMinutes() + 2);
-  ED = a ? clone(a) : { id: uid(), time: `${pad2(n.getHours())}:${pad2(n.getMinutes())}`, label: '', days: [], enabled: true, sound: '', challenges: clone(BUILTIN_TPL[0].challenges), isNew: true };
+  ED = a ? clone(a) : { id: uid(), time: `${pad2(n.getHours())}:${pad2(n.getMinutes())}`, label: '', days: [], enabled: true, sound: '', challenges: clone(BUILTIN_TPL.find(t => t.id === 'b1').challenges), isNew: true };
   renderEditor();
 }
 function stepEditor(c, i) {
@@ -541,7 +544,7 @@ function renderSession() {
   const s = S.session; if (!s) { $('#layer').innerHTML = ''; return; }
   const L = $('#layer');
   if (s.phase === 'ring') {
-    L.innerHTML = `${ovStart()}<div class="head"><span>${s.test ? 'Test alarm' : s.rescue ? 'You missed a check!' : esc(s.label)}</span><span>${s.steps.length} challenge${s.steps.length > 1 ? 's' : ''}</span></div>
+    L.innerHTML = `${ovStart(set().flash ? 'flash' : '')}<div class="head"><span>${s.test ? 'Test alarm' : s.rescue ? 'You missed a check!' : esc(s.label)}</span><span>${s.steps.length} challenge${s.steps.length > 1 ? 's' : ''}</span></div>
 <div class="ring"><div class="big" id="rclk">${pad2(new Date().getHours())}:${pad2(new Date().getMinutes())}</div>${catSVG(set().mascot, 'excited')}<h2 style="font-size:26px">${s.rescue ? 'Back up! Solve to stop it.' : 'Good morning! Time to wake up.'}</h2>
 <button class="btn ac wide" style="min-height:64px;font-size:22px" data-a="sstart">I'm up! Start</button>
 ${set().snooze && !s.rescue ? `<button class="btn ghost wide" data-a="snooze">Snooze ${set().snoozeMin} min (no streak today)</button>` : ''}</div></div>`;
@@ -702,10 +705,20 @@ function armBanner() {
 }
 
 /* ---------- pet the cat ---------- */
-const PET = { mood: null, t: 0, taps: 0 };
+const PET = { mood: null, t: 0, taps: 0, last: Date.now(), asleep: false };
+function petMood() { return PET.mood || (PET.asleep ? 'sleepy' : (mood() === 'sleepy' ? 'happy' : mood())); }
+function petRefresh() { const s2 = $('#pet svg'); if (s2) s2.outerHTML = catSVG(set().mascot, petMood(), 'petcat'); }
+function petNotice() { PET.last = Date.now(); if (PET.asleep) { PET.asleep = false; petRefresh(); } }
+document.addEventListener('pointermove', e => {
+  petNotice(); const el = $('#pet'); if (!el || PET.mood) return; const r = el.getBoundingClientRect();
+  const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), d = Math.hypot(dx, dy) || 1;
+  const sv = el.querySelector('svg'); if (sv) sv.style.transform = `translate(${(dx / d * Math.min(8, d / 30)).toFixed(1)}px, ${(dy / d * Math.min(5, d / 40)).toFixed(1)}px) rotate(${(dx / d * Math.min(12, d / 25)).toFixed(1)}deg)`;
+}, { passive: true });
+document.addEventListener('pointerdown', petNotice, { passive: true });
+setInterval(() => { if (!PET.asleep && !PET.mood && Date.now() - PET.last > 20000) { PET.asleep = true; petRefresh(); const b = $('#bubble'); if (b) { b.textContent = 'Zzz…'; b.classList.add('show'); setTimeout(() => b.classList.remove('show'), 2500); } } }, 2000);
 function petCat() {
   const el = $('#pet'), bub = $('#bubble'); if (!el) return;
-  const asleep = (PET.mood || mood()) === 'sleepy' && !PET.mood;
+  const asleep = PET.asleep || (!PET.mood && mood() === 'sleepy'); PET.asleep = false; PET.last = Date.now();
   const acts = [
     ['excited', 'Meow!', 'hop', () => Snd.meow()],
     ['happy', 'Purrrr…', 'wiggle', () => Snd.purr()],
@@ -722,7 +735,7 @@ function petCat() {
   bub.textContent = a[1]; bub.classList.add('show');
   if (a[2] === 'hearts') for (let i = 0; i < 5; i++) { const h = document.createElement('i'); h.className = 'heart'; h.textContent = '♥'; h.style.left = (20 + Math.random() * 50) + 'px'; h.style.animationDelay = (i * .12) + 's'; el.appendChild(h); setTimeout(() => h.remove(), 1600); }
   try { navigator.vibrate && navigator.vibrate(30); } catch (e) { }
-  clearTimeout(PET.t); PET.t = setTimeout(() => { PET.mood = null; bub.classList.remove('show'); const s2 = $('#pet svg'); if (s2) s2.outerHTML = catSVG(set().mascot, mood(), 'petcat'); el.classList.remove('hop', 'wiggle', 'stretch', 'hearts'); }, 3500);
+  clearTimeout(PET.t); PET.t = setTimeout(() => { PET.mood = null; bub.classList.remove('show'); const s2 = $('#pet svg'); if (s2) s2.outerHTML = catSVG(set().mascot, petMood(), 'petcat'); el.classList.remove('hop', 'wiggle', 'stretch', 'hearts'); }, 3500);
 }
 
 /* ---------- events ---------- */
@@ -809,7 +822,7 @@ function tick() {
   const s = S.session;
   if (s) {
     updateQuiet();
-    if (s.phase === 'ring' && set().sunrise && Date.now() - s.start < set().ramp * 1000 + 3000) { const ov = $('.ov'); if (ov) { const t = document.createElement('div'); t.innerHTML = ovStart() + '</div>'; const nv = t.firstChild; ov.className = nv.className; ov.style.cssText = nv.style.cssText; } }
+    if (s.phase === 'ring' && set().sunrise && !set().flash && Date.now() - s.start < set().ramp * 1000 + 3000) { const ov = $('.ov'); if (ov) { const t = document.createElement('div'); t.innerHTML = ovStart() + '</div>'; const nv = t.firstChild; ov.className = nv.className; ov.style.cssText = nv.style.cssText; } }
     if (s.phase === 'snooze' && Date.now() >= s.snoozeUntil) { s.phase = 'ring'; s.start = Date.now(); save(); Snd.start(s.sound) ? renderSession() : renderTapToResume(); }
   } else {
     for (const a of S.alarms) {
@@ -829,6 +842,6 @@ load(); applyTheme(); render();
 if (S.session) { if (S.session.phase === 'done') renderDone(); else renderTapToResume(); }
 setInterval(tick, 1000); tick(); keepAwake();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
-window.WAKEY_VERSION = '1.4';
+window.WAKEY_VERSION = '1.5';
 if ('serviceWorker' in navigator) { let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rl || !navigator.serviceWorker.controller) return; rl = true; if (!S.session) location.reload(); }); }
 window.Wakey = { S: () => S, startSession, save, render };

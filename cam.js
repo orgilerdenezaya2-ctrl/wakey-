@@ -87,6 +87,8 @@
   /* Upper-body poses: only face, shoulders and arms must be visible. Quiet, no bending, fine sitting on the bed. */
   const U = [0, 11, 12, 15, 16], UE = [0, 11, 12, 13, 14, 15, 16];
   const sy = L => (L[11].y + L[12].y) / 2;
+  /* sitting/standing up: head clearly above the shoulders and shoulders level (lying on the bed fails this) */
+  const upright = L => { const sw = dist(L[11], L[12]) || .01; return L[0].y < sy(L) - sw * .3 && Math.abs(L[11].y - L[12].y) < Math.abs(L[11].x - L[12].x) * .7; };
   const POSES = [
     { id: 'armsup', name: 'Arms up', tip: 'Both hands up above your head', need: U, ok: (L, g) => L[15].y < L[0].y && L[16].y < L[0].y, fig: 'M50 30L30 6M50 30L70 6BODY' },
     { id: 'tpose', name: 'T-pose', tip: 'Arms straight out to the sides', need: U, ok: (L, g) => Math.abs(L[15].y - sy(L)) < g.sw * .7 && Math.abs(L[16].y - sy(L)) < g.sw * .7 && Math.abs(L[15].x - L[16].x) > g.sw * 2, fig: 'M50 30H12M50 30H88BODY' },
@@ -253,6 +255,7 @@
         photoFallback(ui, 'user', async img => {
           const r = await poseOn(img, true), L = r.landmarks && r.landmarks[0], p = cur();
           if (!L || !vis(L, p.need, .3)) return ui.msg('I need to see your face, shoulders and hands. Try again.');
+          if (!upright(L)) return ui.msg('Sit up straight! Lying down does not count.');
           if (p.ok(L, geo(L))) { ui.msg('Perfect pose!'); done(); } else ui.msg('Not quite. Look at the picture and try again.');
         }, 'Take photo of the pose');
         return;
@@ -265,6 +268,7 @@
         const L = r.landmarks && r.landmarks[0], p = cur(), now = performance.now(), dt = lastT ? now - lastT : 0; lastT = now;
         drawPose(ui.cv, L, cam.v.videoWidth, cam.v.videoHeight, acCol());
         if (!L || !vis(L, p.need, .3)) { ui.msg(POSES_FULL.includes(p) ? 'Step back so I can see your whole body' : 'Show your face, shoulders and both hands'); if (now - lastOk > 1200) held = Math.max(0, held - dt * .5); ring(held / holdMs); return; }
+        if (!upright(L)) { ui.msg('Sit up straight! Lying down does not count.'); held = Math.max(0, held - dt); ring(held / holdMs); return; }
         if (p.ok(L, geo(L))) { lastOk = now; held += Math.min(dt, 250); ui.msg(`Hold it… ${Math.max(0, Math.ceil((holdMs - held) / 1000))}`); }
         else if (now - lastOk > 1000) { held = Math.max(0, held - dt * .5); ui.msg(p.tip); } else { held += Math.min(dt, 250); }
         ring(Math.min(1, held / holdMs));
@@ -332,6 +336,6 @@
     })();
   };
   CamUI.POSES = POSES;
-  CamUI._test = async img => { const r = await poseOn(img, true), L = r.landmarks && r.landmarks[0]; if (!L) return 'no person'; const g = geo(L); return POSES.concat(POSES_FULL).map(p => `${p.id}:${vis(L, p.need, .3) ? (p.ok(L, g) ? 'YES' : 'no') : 'hidden'}`).join(' '); };
+  CamUI._test = async img => { const r = await poseOn(img, true), L = r.landmarks && r.landmarks[0]; if (!L) return 'no person'; const g = geo(L); return 'upright:' + upright(L) + ' ' + POSES.concat(POSES_FULL).map(p => `${p.id}:${vis(L, p.need, .3) ? (p.ok(L, g) ? 'YES' : 'no') : 'hidden'}`).join(' '); };
   window.CamUI = CamUI;
 })();
