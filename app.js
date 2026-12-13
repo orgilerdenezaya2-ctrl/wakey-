@@ -29,13 +29,14 @@ const OLD_CAT = { grey: 'mochi', black: 'luna', tabby: 'biscuit', white: 'snowba
 const SOUNDS = [['smoke', 'Smoke alarm'], ['klaxon', 'Klaxon horn'], ['panic', 'Panic siren'], ['buzzer', 'Game-show buzzer'], ['chaos', 'Chaos beeps'], ['radar', 'Hard radar'], ['digital', 'Digital beep']];
 /* Objects the offline detector (COCO-SSD) can recognise, bedroom-friendly only */
 const OBJECTS = [['bottle', 'Water bottle', 1], ['cup', 'Cup or mug', 1], ['laptop', 'Laptop', 1], ['keyboard', 'Keyboard', 1], ['mouse', 'Computer mouse', 1], ['book', 'Book', 1], ['chair', 'Chair', 1], ['sports ball', 'Ball', 1], ['teddy bear', 'Teddy bear', 1], ['backpack', 'Backpack', 1], ['clock', 'Clock', 0], ['scissors', 'Scissors (hard)', 0], ['toothbrush', 'Toothbrush (hard)', 0], ['handbag', 'Bag (hard)', 0], ['tie', 'Tie (hard)', 0], ['hair drier', 'Hair dryer', 0], ['vase', 'Vase', 0], ['suitcase', 'Suitcase', 0], ['tennis racket', 'Racket', 0], ['wine glass', 'Drinking glass', 0], ['cell phone', 'Another phone', 0], ['dining table', 'Desk or table', 0]];
-const TYPES = { math: 'Math', photo: 'Photo hunt', squats: 'Squats', poses: 'Poses', qr: 'QR / barcode' };
+const TYPES = { math: 'Math', qr: 'QR / barcode', squats: 'Squats', poses: 'Poses' };
+const TYPE_NAMES = { ...TYPES, photo: 'Photo hunt' };
 const BUILTIN_TPL = [
   { id: 'b1', name: 'Gentle start', challenges: [{ type: 'math', n: 5, level: 1 }] },
   { id: 'b2', name: 'Brain + body', challenges: [{ type: 'math', n: 10, level: 3 }, { type: 'squats', n: 5 }] },
-  { id: 'b3', name: 'Quiet bedroom', challenges: [{ type: 'math', n: 10, level: 4 }, { type: 'poses', n: 5 }, { type: 'photo', n: 1 }] },
-  { id: 'b4', name: 'Full wake', challenges: [{ type: 'math', n: 15, level: 3 }, { type: 'photo', n: 2 }, { type: 'squats', n: 5 }, { type: 'poses', n: 6 }] },
-  { id: 'b5', name: 'Hardcore', challenges: [{ type: 'math', n: 20, level: 5 }, { type: 'squats', n: 10 }, { type: 'poses', n: 10 }, { type: 'photo', n: 3 }] },
+  { id: 'b3', name: 'Quiet bedroom', challenges: [{ type: 'math', n: 10, level: 4 }, { type: 'poses', n: 5 }, { type: 'qr', codes: [] }] },
+  { id: 'b4', name: 'Full wake', challenges: [{ type: 'math', n: 15, level: 3 }, { type: 'qr', codes: [] }, { type: 'squats', n: 5 }, { type: 'poses', n: 6 }] },
+  { id: 'b5', name: 'Hardcore', challenges: [{ type: 'math', n: 20, level: 5 }, { type: 'squats', n: 10 }, { type: 'poses', n: 10 }, { type: 'qr', codes: [] }] },
 ];
 const LEVELS = ['', '1-digit + −', '2-digit + −', '× ÷ up to 10', 'Mixed (7×8−12)', '2-digit × 1-digit'];
 const BADGES = [
@@ -48,7 +49,6 @@ const BADGES = [
   { id: 'math', name: '100 problems', test: (s, st) => st.problems >= 100 },
   { id: 'squat', name: '50 squats', test: (s, st) => st.squats >= 50 },
   { id: 'pose', name: '50 poses', test: (s, st) => st.poses >= 50 },
-  { id: 'photo', name: '20 photo hunts', test: (s, st) => st.photos >= 20 },
   { id: 'scan', name: '20 scans', test: (s, st) => st.scans >= 20 },
   { id: 'early', name: 'Early bird', test: (s, st) => st.early >= 1 },
 ];
@@ -83,6 +83,8 @@ function load() {
   const okS = id => SOUNDS.some(x => x[0] === id);
   if (!okS(S.settings.sound)) S.settings.sound = 'smoke';
   S.alarms.forEach(a => { if (a.sound && !okS(a.sound)) a.sound = ''; });
+  if (S.v < 4) { S.v = 4; S.alarms.forEach(a => { a.challenges = a.challenges.map(c => c.type === 'photo' ? { type: 'qr', codes: [] } : c); }); S.templates.forEach(t => { t.challenges = t.challenges.map(c => c.type === 'photo' ? { type: 'qr', codes: [] } : c); }); if (S.settings.leaveType === 'photo') S.settings.leaveType = 'random'; }
+  if (S.session) S.session.steps = S.session.steps.map(st => st.type !== 'photo' ? st : S.qr.length ? { type: 'qr', total: Math.min(5, S.qr.length), codes: S.qr.slice(0, 5).map(q => q.id), done: 0 } : { type: 'math', total: 5, level: 3, done: 0 });
   if (!S.alarms.length && !S.seenIntro) {
     S.alarms.push({ id: uid(), time: '07:00', label: 'Morning', days: [1, 2, 3, 4, 5], enabled: true, sound: '', challenges: clone(BUILTIN_TPL[2].challenges) });
     S.seenIntro = true;
@@ -338,7 +340,7 @@ function viewStreak() {
 <div class="sec"><h2>Badges</h2><span style="color:var(--mut);font-size:14px">${Object.keys(S.badges).length}/${BADGES.length}</span></div>
 <div class="badges">${BADGES.map(b => `<div class="badge ${S.badges[b.id] ? 'got' : ''}">${badgeSVG(b.id)}${b.name}</div>`).join('')}</div>
 <div class="sec"><h2>Totals</h2></div>
-<div class="card">${[['wakes', 'Alarms beaten'], ['problems', 'Math problems'], ['squats', 'Squats'], ['poses', 'Poses held'], ['photos', 'Objects found'], ['scans', 'Codes scanned']].map(([k, l]) => `<div class="row"><span class="lb">${l}</span><b>${S.stats[k] || 0}</b></div>`).join('')}</div>
+<div class="card">${[['wakes', 'Alarms beaten'], ['problems', 'Math problems'], ['squats', 'Squats'], ['poses', 'Poses held'], ['scans', 'Codes scanned']].map(([k, l]) => `<div class="row"><span class="lb">${l}</span><b>${S.stats[k] || 0}</b></div>`).join('')}</div>
 <p class="note">${gold.name} palette ${s.best >= 7 ? 'is unlocked! Find it in Settings.' : `unlocks at a 7-day streak (${s.best}/7).`}</p>`;
 }
 function weekMarks() {
@@ -384,7 +386,7 @@ ${sw('celebrate', 'Celebration sounds and confetti')}</div>
 <div class="card">${sw('snooze', 'Allow snooze', 'Using snooze means no streak win that day')}
 ${st.snooze ? range('snoozeMin', 'Snooze length', 1, 10, 1, ' min') : ''}
 ${sw('leavePenalty', 'Leaving the app adds a challenge')}
-<div class="row" style="flex-wrap:wrap"><div class="lb">Extra challenge type</div>${seg('leaveType', [['random', 'Random'], ['math', 'Math'], ['photo', 'Photo'], ['squats', 'Squats'], ['poses', 'Pose']])}</div>
+<div class="row" style="flex-wrap:wrap"><div class="lb">Extra challenge type</div>${seg('leaveType', [['random', 'Random'], ['math', 'Math'], ['qr', 'QR'], ['squats', 'Squats'], ['poses', 'Pose']])}</div>
 <div class="row" style="flex-wrap:wrap"><div class="lb">Challenge order</div>${seg('order', [['random', 'Random'], ['fixed', 'As set']])}</div></div>
 
 <div class="sec"><h2>Challenge screen light</h2></div>
@@ -403,13 +405,11 @@ ${range('checkAnswer', 'Time to answer', 20, 120, 10, ' s', 'If time runs out th
 <div class="row"><button class="btn sm ghost" data-a="testcheck">Try a check now</button></div></div>
 
 <div class="sec"><h2>Camera challenges</h2></div>
-<div class="card"><div class="row" style="flex-wrap:wrap"><div class="lb">Camera mode<small>Live is best. Photo mode works everywhere.</small></div>${seg('camMode', [['auto', 'Auto'], ['live', 'Live'], ['photo', 'Take photo']])}</div>
+<div class="card"><div class="row" style="flex-wrap:wrap"><div class="lb">Camera mode<small>Live is best. Take-photo mode works everywhere.</small></div>${seg('camMode', [['auto', 'Auto'], ['live', 'Live'], ['photo', 'Take photo']])}</div>
 <div class="row" style="flex-wrap:wrap"><div class="lb">Pose type<small>Upper body = only face, shoulders and hands need to be seen. Quiet, no bending.</small></div>${seg('poseSet', [['upper', 'Upper body'], ['all', 'Plus full body']])}</div>
 ${range('holdSec', 'Hold each pose', 2, 6, 1, ' s')}
 <div class="row" style="flex-wrap:wrap"><div class="lb">Squat depth</div>${seg('squatDepth', [['easy', 'Easy'], ['normal', 'Normal'], ['deep', 'Deep']])}</div>
-<div class="lb" style="margin:12px 0 4px">Photo hunt objects</div>
-<div class="objs">${OBJECTS.map(([k, l]) => `<label><input type="checkbox" data-obj="${k}" ${st.objects[k] ? 'checked' : ''}>${l}</label>`).join('')}</div>
-<p class="note">Objects marked hard are often missed by the free offline finder, so they start off. Pillow, shoe, lamp, towel, toothpaste, glasses and chargers are not in its list. Tip: good light and get close.</p></div>
+</div>
 
 <div class="sec"><h2>QR and barcodes</h2><button class="btn sm" data-a="addqr">Add code</button></div>
 <div class="card">${S.qr.length ? S.qr.map(q => `<div class="row"><div class="lb">${esc(q.name)}<small>${esc(q.value.slice(0, 30))}</small></div><button class="btn sm danger" data-a="delqr" data-v="${q.id}">Remove</button></div>`).join('') : '<p class="note">Scan 2 to 5 of your own products (shampoo, toothpaste box, book). Put them in other places, like the bathroom, so you have to walk.</p>'}</div>
@@ -420,7 +420,7 @@ ${range('holdSec', 'Hold each pose', 2, 6, 1, ' s')}
 <div class="sec"><h2>Install</h2></div>
 <div class="card"><p class="note" style="margin-top:0">In Chrome: menu (⋮) → <b>Add to Home screen</b> → Install. Wakey then opens like an app.</p>
 <button class="btn sm danger" data-a="reset">Erase all data</button></div>
-<p class="note" style="text-align:center">Wakey web test version 1.2</p>`;
+<p class="note" style="text-align:center">Wakey web test version 1.3</p>`;
 }
 
 /* ---------- alarm editor ---------- */
@@ -439,7 +439,7 @@ function stepEditor(c, i) {
   else if (c.type === 'poses') body = `<b>Poses · ${c.n} in a row</b><input type="range" min="3" max="10" value="${c.n}" data-ed="n" data-i="${i}"><small style="color:var(--mut)">${set().poseSet === 'all' ? 'Upper-body and full-body poses' : 'Easy upper-body poses, fine sitting on your bed'}</small>`;
   else if (c.type === 'qr') {
     c.codes = (c.codes || []).filter(id => S.qr.some(q => q.id === id));
-    body = `<b>Scan in order · ${c.codes.length} code${c.codes.length === 1 ? '' : 's'}</b>${S.qr.length ? S.qr.map(q => { const k = c.codes.indexOf(q.id); return `<button class="chip" style="margin:3px;padding:6px 10px;${k >= 0 ? 'background:var(--ac);color:var(--b1)' : ''}" data-a="edqr" data-i="${i}" data-v="${q.id}">${k >= 0 ? (k + 1) + '. ' : ''}${esc(q.name)}</button>`; }).join('') : '<small style="color:var(--mut)">Add codes in Settings first.</small>'}
+    body = `<b>Scan in order · ${c.codes.length} code${c.codes.length === 1 ? '' : 's'}</b><button class="btn sm ac" style="margin:6px 0" data-a="addqr" data-i="${i}">+ Scan a new code</button><br>${S.qr.length ? S.qr.map(q => { const k = c.codes.indexOf(q.id); return `<button class="chip" style="margin:3px;padding:6px 10px;${k >= 0 ? 'background:var(--ac);color:var(--b1)' : ''}" data-a="edqr" data-i="${i}" data-v="${q.id}">${k >= 0 ? (k + 1) + '. ' : ''}${esc(q.name)}</button>`; }).join('') : ''}
 <label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:14px"><input type="checkbox" data-edq="${i}" ${c.random ? 'checked' : ''}> Random order each time</label>`;
   }
   return `<div class="step"><div class="ic">${IC[c.type]}</div><div class="body">${body}</div><button class="x" data-a="eddel" data-i="${i}" aria-label="Remove">✕</button></div>`;
@@ -504,6 +504,7 @@ function buildSteps(chals) {
   let steps = chals.map(c => {
     if (c.type === 'qr') {
       let codes = (c.codes || []).filter(id => S.qr.some(q => q.id === id));
+      if (!codes.length) codes = S.qr.slice(0, 5).map(q => q.id);
       if (!codes.length) return { type: 'math', total: 5, level: 3, done: 0 };
       if (c.random) codes = shuffle(codes);
       return { type: 'qr', total: codes.length, codes, done: 0 };
@@ -629,8 +630,8 @@ function snooze() {
 }
 function addExtra() {
   const s = S.session; if (!s || s.extras >= 10) return;
-  let t = set().leaveType; if (t === 'random') t = pick(['math', 'math', 'photo', 'squats', 'poses']);
-  const step = t === 'math' ? { type: 'math', total: 5, level: 3, done: 0 } : t === 'photo' ? { type: 'photo', total: 1, done: 0 } : t === 'squats' ? { type: 'squats', total: 5, done: 0 } : { type: 'poses', total: 3, done: 0 };
+  let t = set().leaveType; if (t === 'random') t = pick(['math', 'math', 'qr', 'squats', 'poses']); if (t === 'qr' && !S.qr.length) t = 'math';
+  const step = t === 'math' ? { type: 'math', total: 5, level: 3, done: 0 } : t === 'qr' ? { type: 'qr', total: 1, codes: [pick(S.qr).id], done: 0 } : t === 'squats' ? { type: 'squats', total: 5, done: 0 } : { type: 'poses', total: 3, done: 0 };
   s.steps.push(step); s.extras++; save();
   toast(`You left the app! +1 ${TYPES[t].toLowerCase()} challenge`, 3500);
   if (s.phase === 'chal' || s.phase === 'ring') { const head = $('.head span'); if (head && s.phase === 'chal') head.textContent = `Challenge ${s.si + 1} of ${s.steps.length} · ${TYPES[s.steps[s.si].type]}`; }
@@ -738,7 +739,7 @@ const ACT = {
   preview: () => Snd.preview(set().sound),
   lightpreview: () => { $('#layer').innerHTML = `${ovStart()}<div class="ring"><h1>Wake-up light</h1><p class="mut">${set().chalMode} · ${set().chalLight}%</p></div></div>`; setTimeout(() => { if (!S.session) $('#layer').innerHTML = ''; }, 3000); },
   testcheck: () => openCheck(true),
-  addqr: () => { if (window.CamUI) CamUI.scanNew(async val => { const r = await ask('Name this code', `<p class="note">Code: ${esc(val.slice(0, 40))}</p><input type="text" placeholder="Shampoo, toothpaste box…" style="width:100%">`, ['Cancel', 'Save']); if (r.i === 1) { S.qr.push({ id: uid(), name: r.v.trim() || 'Code ' + (S.qr.length + 1), value: val }); save(); render(); toast('Code saved'); } }); },
+  addqr: (v, b) => { const ei = b && b.dataset.i; if (window.CamUI) CamUI.scanNew(async val => { const dup = S.qr.find(q => q.value === val); if (dup) { toast(`Already saved as "${dup.name}"`); if (ED && ei !== undefined) { const c = ED.challenges[ei]; if (!c.codes.includes(dup.id) && c.codes.length < 5) c.codes.push(dup.id); renderEditor(); } return; } const r = await ask('Name this code', `<p class="note">Got it! Give it a name so you know what to find.</p><input type="text" placeholder="Shampoo, toothpaste box…" style="width:100%">`, ['Cancel', 'Save']); if (r.i === 1) { const q = { id: uid(), name: r.v.trim() || 'Code ' + (S.qr.length + 1), value: val }; S.qr.push(q); save(); render(); toast('Code saved'); if (ED && ei !== undefined) { const c = ED.challenges[ei]; if (c.codes.length < 5) c.codes.push(q.id); renderEditor(); } } }); },
   delqr: v => { S.qr = S.qr.filter(q => q.id !== v); save(); render(); },
   deltpl: v => { S.templates = S.templates.filter(t => t.id !== v); save(); render(); },
   reset: async () => { const r = await ask('Erase everything?', '<p>Alarms, streak, badges and settings will be deleted.</p>', ['Keep', 'Erase']); if (r.i === 1) { try { localStorage.removeItem('wakey-v1'); } catch (e) { } location.reload(); } },
@@ -748,14 +749,14 @@ const ACT = {
   eddays: v => { ED.days = v ? v.split(',').map(Number) : []; renderEditor(); },
   edlvl: (v, b) => { ED.challenges[b.dataset.i].level = +v; renderEditor(); },
   eddel: (v, b) => { ED.challenges.splice(+b.dataset.i, 1); renderEditor(); },
-  edadd: v => { if (v === 'qr' && S.qr.length < 1) { toast('Add your codes in Settings first'); return; } ED.challenges.push(newChal(v)); renderEditor(); },
+  edadd: v => { ED.challenges.push(newChal(v)); renderEditor(); },
   edqr: (v, b) => { const c = ED.challenges[b.dataset.i]; c.codes = c.codes.includes(v) ? c.codes.filter(x => x !== v) : c.codes.length >= 5 ? c.codes : [...c.codes, v]; renderEditor(); },
   edtpl: v => { const t = [...BUILTIN_TPL, ...S.templates].find(x => x.id === v); if (t) { ED.challenges = clone(t.challenges); renderEditor(); toast(`Applied "${t.name}"`); } },
   edsavetpl: async () => { if (!ED.challenges.length) return; const keep = ED; const r = await ask('Template name', '<input type="text" placeholder="My mornings" style="width:100%">', ['Cancel', 'Save']); ED = keep; if (r.i === 1) { S.templates.push({ id: 'u' + uid(), name: r.v.trim() || 'My template', challenges: clone(ED.challenges) }); save(); renderEditor(); toast('Template saved'); } },
   edtest: () => { if (!ED.challenges.length) return toast('Add a challenge first'); Snd.init(); const a = clone(ED); startSession(a, { test: true }); },
   edsave: () => {
     if (!ED.challenges.length) return toast('Add at least one challenge');
-    const q = ED.challenges.find(c => c.type === 'qr' && c.codes.length < 2 && S.qr.length >= 2); if (q) return toast('Pick at least 2 codes to scan');
+    if (ED.challenges.some(c => c.type === 'qr' && !c.codes.length)) return toast('Scan at least 1 code for the QR challenge');
     delete ED.isNew; const i = S.alarms.findIndex(a => a.id === ED.id); ED.enabled = true;
     if (i >= 0) S.alarms[i] = ED; else S.alarms.push(ED);
     const nf = nextFire(ED); save(); closeLayer(); render(); Snd.init();
@@ -830,6 +831,6 @@ load(); applyTheme(); render();
 if (S.session) { if (S.session.phase === 'done') renderDone(); else renderTapToResume(); }
 setInterval(tick, 1000); tick(); keepAwake();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
-window.WAKEY_VERSION = '1.2';
+window.WAKEY_VERSION = '1.3';
 if ('serviceWorker' in navigator) { let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rl || !navigator.serviceWorker.controller) return; rl = true; if (!S.session) location.reload(); }); }
 window.Wakey = { S: () => S, startSession, save, render };

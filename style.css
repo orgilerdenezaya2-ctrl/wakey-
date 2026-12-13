@@ -98,7 +98,7 @@ select,input[type=text]{background:var(--card2);border:0;border-radius:12px;padd
 .step .body{flex:1}
 .step .body b{display:block}
 .step .x{width:36px;height:36px;border-radius:10px;background:var(--card2);flex:none}
-.addrow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.addrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .addrow button{background:var(--card2);border-radius:14px;padding:8px 2px;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px}
 .addrow svg{width:24px;height:24px}
 .tpls{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
