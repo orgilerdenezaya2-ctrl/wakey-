@@ -28,7 +28,7 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", AssetHandler()).build()
         web = WebView(this)
-        web.setBackgroundColor(0xFF0D0809.toInt())
+        web.setBackgroundColor(0xFF0E080D.toInt())
         with(web.settings) {
             javaScriptEnabled = true; domStorageEnabled = true; databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false

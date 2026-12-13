@@ -17,13 +17,13 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const NATIVE = window.WakeyNative || null;
 /* ---------- data ---------- */
 const PALETTES = [
-  { id: 'bordeaux', name: 'Bordeaux Night', b1: '#0d0809', b2: '#5a0f1e', ac: '#d4a849', card: '#1a0f12', card2: '#2a1219' },
-  { id: 'velvet', name: 'Velvet Rose', b1: '#0e090b', b2: '#5b1a2e', ac: '#f2b8c6', card: '#1b1015', card2: '#2c1520' },
-  { id: 'cherry', name: 'Midnight Cherry', b1: '#0a0708', b2: '#7a0d1c', ac: '#c9ccd3', card: '#180d10', card2: '#2a1116' },
-  { id: 'merlot', name: 'Merlot Ember', b1: '#0d0908', b2: '#4e1420', ac: '#c8794a', card: '#1a0f10', card2: '#2a1518' },
-  { id: 'plum', name: 'Plum Noir', b1: '#0c090d', b2: '#4a1838', ac: '#c3b1e1', card: '#180f18', card2: '#281626' },
-  { id: 'golden', name: 'Golden Hour', b1: '#0d0a08', b2: '#6b2233', ac: '#ffcf7a', card: '#1c1110', card2: '#2e1a18', unlock: 7 },
-];
+  { id: 'velvet', name: 'Velvet Rose', b1: '#0e080d', b2: '#4a1838', ac: '#f4b8cc', card: '#1b0f19', card2: '#2b1528' },
+  { id: 'bordeaux', name: 'Bordeaux Night', b1: '#0e080c', b2: '#5a1a44', ac: '#e0b45c', card: '#1b0f18', card2: '#2b1526' },
+  { id: 'cherry', name: 'Midnight Cherry', b1: '#0c070b', b2: '#6b1a3c', ac: '#c9ccd3', card: '#1a0d16', card2: '#2a1222' },
+  { id: 'merlot', name: 'Merlot Ember', b1: '#0e090b', b2: '#521a36', ac: '#c8794a', card: '#1b0f15', card2: '#2b1521' },
+  { id: 'plum', name: 'Plum Noir', b1: '#0c090d', b2: '#3e1840', ac: '#c3b1e1', card: '#180f19', card2: '#271628' },
+  { id: 'golden', name: 'Golden Hour', b1: '#0e0a0b', b2: '#6b2150', ac: '#ffcf7a', card: '#1c1116', card2: '#2e1a24', unlock: 7 },
+]
 const FONTS = ['Fredoka', 'Nunito', 'Baloo 2', 'Quicksand', 'Comfortaa'];
 const MASCOTS = window.CatArt.LIST.map(c => [c.id, c.name]);
 const OLD_CAT = { grey: 'mochi', black: 'luna', tabby: 'biscuit', white: 'snowball' };
@@ -59,7 +59,7 @@ const BADGES = [
 const DEF = {
   v: 1,
   settings: {
-    palette: 'bordeaux', font: 'Fredoka', mascot: 'mochi', keepAwake: false, escalate: true,
+    palette: 'velvet', font: 'Fredoka', mascot: 'mochi', keepAwake: false, escalate: true,
     sound: 'smoke', maxVol: 100, ramp: 30, vibrate: true, silence: 20, silenceExtend: true,
     snooze: false, snoozeMin: 1, order: 'random', leavePenalty: true, leaveType: 'random',
     camMode: 'auto', holdSec: 3, poseSet: 'upper', squatDepth: 'normal',
@@ -83,6 +83,7 @@ function load() {
   if (!MASCOTS.some(m => m[0] === S.settings.mascot)) S.settings.mascot = 'mochi';
   if ((S.v || 1) < 2) { S.v = 2; S.settings.silenceExtend = true; S.settings.silence = Math.max(S.settings.silence, 20); S.settings.maxVol = 100; }
   if (S.v < 3) { S.v = 3; S.settings.objects = clone(DEF.settings.objects); }
+  if (S.v < 5) { S.v = 5; S.settings.palette = 'velvet'; }
   const okS = id => SOUNDS.some(x => x[0] === id);
   if (!okS(S.settings.sound)) S.settings.sound = 'smoke';
   S.alarms.forEach(a => { if (a.sound && !okS(a.sound)) a.sound = ''; });
@@ -449,7 +450,7 @@ ${range('holdSec', 'Hold each pose', 2, 6, 1, ' s')}
 ${NATIVE ? phoneSetupHTML() : ''}<div class="sec"><h2>Install</h2></div>
 <div class="card"><p class="note" style="margin-top:0">In Chrome: menu (⋮) → <b>Add to Home screen</b> → Install. Wakey then opens like an app.</p>
 <button class="btn sm danger" data-a="reset">Erase all data</button></div>
-<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 1.6</p>`;
+<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 1.7</p>`;
 }
 
 /* ---------- alarm editor ---------- */
@@ -557,8 +558,8 @@ function renderTapToResume() {
 }
 function chalBg(prog = 1) {
   const st = set(), L = st.chalLight / 100, p = PALETTES.find(x => x.id === st.palette) || PALETTES[0];
-  if (st.chalMode === 'light') { const l = 55 + 45 * L * prog; return `hsl(350 ${Math.round(40 - 30 * L)}% ${Math.round(Math.max(8, l * prog + (1 - prog) * 6))}%)`; }
-  const l = 3 + 17 * L; return `color-mix(in srgb, ${p.b2} ${Math.round(L * 40)}%, hsl(350 30% ${l.toFixed(1)}%))`;
+  if (st.chalMode === 'light') { const l = 55 + 45 * L * prog; return `hsl(325 ${Math.round(40 - 30 * L)}% ${Math.round(Math.max(8, l * prog + (1 - prog) * 6))}%)`; }
+  const l = 3 + 17 * L; return `color-mix(in srgb, ${p.b2} ${Math.round(L * 40)}%, hsl(320 30% ${l.toFixed(1)}%))`;
 }
 function ovStart(cls = '') {
   const st = set(), s = S.session;
@@ -874,7 +875,7 @@ load(); applyTheme(); render();
 if (S.session) { if (S.session.phase === 'done') renderDone(); else if (NATIVE) renderSession(); else renderTapToResume(); }
 setInterval(tick, 1000); tick(); keepAwake();
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
-window.WAKEY_VERSION = '1.6';
+window.WAKEY_VERSION = '1.7';
 if ('serviceWorker' in navigator) { let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rl || !navigator.serviceWorker.controller) return; rl = true; if (!S.session) location.reload(); }); }
 window.Wakey = { S: () => S, startSession, save, render };
 window.wakeyNativeRing = () => {
