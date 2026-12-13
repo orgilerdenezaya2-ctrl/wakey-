@@ -129,12 +129,7 @@ function applyTheme() {
 /* ---------- art ---------- */
 function catSVG(v = set().mascot, mood = 'sleepy', cls = 'cat') { return window.CatArt.svg(v, mood, cls); }
 function logoSVG(cls = 'logo') {
-  return `<svg class="${cls}" viewBox="0 0 100 100" aria-label="Wakey"><rect width="100" height="100" rx="26" fill="var(--b2)"/>
-<path d="M14 30a14 14 0 0 1 22-14z" fill="var(--ac)"/><path d="M86 30a14 14 0 0 0-22-14z" fill="var(--ac)"/>
-<path d="M26 40L30 18L46 30zM74 40L70 18L54 30z" fill="#f7ede9"/><circle cx="50" cy="56" r="30" fill="#f7ede9"/>
-<path d="M34 54q6 5 12 0M54 54q6 5 12 0" stroke="#5a0f1e" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-<path d="M47 62h6l-3 4z" fill="#f28ca0"/><path d="M50 66v6M50 72l7 4" stroke="var(--b2)" stroke-width="2.5" stroke-linecap="round"/>
-<path d="M30 86l-6 8M70 86l6 8" stroke="var(--ac)" stroke-width="5" stroke-linecap="round"/></svg>`;
+  return `<svg class="${cls}" viewBox="0 0 100 100" aria-label="Wakey"><rect width="100" height="100" rx="24" fill="var(--b2)"/><g fill="none" stroke="var(--ac)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M38 31L36 15L46 23Q50 22 54 23L64 15L62 31Q66 39 59 45Q71 55 69 74Q68 84 59 86H41Q32 84 31 74Q29 55 41 45Q34 39 38 31Z"/><path d="M69 80Q86 79 82 62"/><path d="M42 33q3 2.5 6 0M52 33q3 2.5 6 0" stroke-width="2.6"/><path d="M49 37.5h2" stroke-width="2.6"/><path d="M84 16a9 9 0 1 0 6 13a7 7 0 1 1-6-13z" stroke-width="2.6"/></g></svg>`;
 }
 const IC = {
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M5 3L2 6M19 3l3 3"/></svg>',
