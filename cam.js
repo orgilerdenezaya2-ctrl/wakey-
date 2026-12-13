@@ -233,7 +233,8 @@
 
   /* ---------- poses ---------- */
   function mountPoses(host, step, api) {
-    if (!step.seq || step.seq.length < step.total) { step.seq = []; let prev = ''; for (let i = 0; i < step.total; i++) { const all = api.settings.poseSet === 'all' ? POSES.concat(POSES_FULL) : POSES; const pool = all.filter(p => p.id !== prev); const p = pool[Math.floor(Math.random() * pool.length)]; step.seq.push(p.id); prev = p.id; } window.Wakey.save(); }
+    const allowed = (api.settings.poseSet === 'all' ? POSES.concat(POSES_FULL) : POSES).map(p => p.id);
+    if (!step.seq || step.seq.length < step.total || step.seq.some(id => !allowed.includes(id))) { step.seq = []; let prev = ''; for (let i = 0; i < step.total; i++) { const all = api.settings.poseSet === 'all' ? POSES.concat(POSES_FULL) : POSES; const pool = all.filter(p => p.id !== prev); const p = pool[Math.floor(Math.random() * pool.length)]; step.seq.push(p.id); prev = p.id; } window.Wakey.save(); }
     const holdMs = api.settings.holdSec * 1000;
     const ui = shell(host, '');
     let alive = true, cam = null, raf = 0, held = 0, lastOk = 0, lastT = 0;

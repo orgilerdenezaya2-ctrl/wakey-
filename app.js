@@ -420,7 +420,7 @@ ${range('holdSec', 'Hold each pose', 2, 6, 1, ' s')}
 <div class="sec"><h2>Install</h2></div>
 <div class="card"><p class="note" style="margin-top:0">In Chrome: menu (⋮) → <b>Add to Home screen</b> → Install. Wakey then opens like an app.</p>
 <button class="btn sm danger" data-a="reset">Erase all data</button></div>
-<p class="note" style="text-align:center">Wakey web test version 1.0</p>`;
+<p class="note" style="text-align:center">Wakey web test version 1.2</p>`;
 }
 
 /* ---------- alarm editor ---------- */
@@ -829,5 +829,7 @@ function tick() {
 load(); applyTheme(); render();
 if (S.session) { if (S.session.phase === 'done') renderDone(); else renderTapToResume(); }
 setInterval(tick, 1000); tick(); keepAwake();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
+window.WAKEY_VERSION = '1.2';
+if ('serviceWorker' in navigator) { let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rl || !navigator.serviceWorker.controller) return; rl = true; if (!S.session) location.reload(); }); }
 window.Wakey = { S: () => S, startSession, save, render };
