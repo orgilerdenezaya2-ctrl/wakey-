@@ -14,6 +14,7 @@ const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new D
 const DAYN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
+const NATIVE = window.WakeyNative || null;
 /* ---------- data ---------- */
 const PALETTES = [
   { id: 'bordeaux', name: 'Bordeaux Night', b1: '#0d0809', b2: '#5a0f1e', ac: '#d4a849', card: '#1a0f12', card2: '#2a1219' },
@@ -92,7 +93,26 @@ function load() {
     S.seenIntro = true;
   }
 }
-function save() { try { localStorage.setItem('wakey-v1', JSON.stringify(S)); } catch (e) { } }
+function save() { try { localStorage.setItem('wakey-v1', JSON.stringify(S)); } catch (e) { } if (NATIVE) { clearTimeout(save.t); save.t = setTimeout(syncNative, 150); } }
+let lastSync = {};
+function syncNative() {
+  if (!NATIVE) return;
+  try {
+    const st = S.settings, out = {
+      alarms: JSON.stringify(S.alarms.map(a => ({ id: a.id, time: a.time, days: a.days, enabled: a.enabled, sound: a.sound || '' }))),
+      settings: JSON.stringify({ sound: st.sound, maxVol: st.maxVol, ramp: st.ramp, vibrate: st.vibrate }),
+      checks: JSON.stringify(S.checks ? { times: S.checks.times.slice(S.checks.i), answer: st.checkAnswer } : {}),
+      widget: JSON.stringify({ streak: streakInfo().count, line: moodLine(mood()) }),
+      lock: String(!!S.session),
+    };
+    if (out.settings !== lastSync.settings) NATIVE.setSettings(out.settings);
+    if (out.alarms !== lastSync.alarms) NATIVE.setAlarms(out.alarms);
+    if (out.checks !== lastSync.checks) NATIVE.setChecks(out.checks);
+    if (out.widget !== lastSync.widget) NATIVE.updateWidgets(out.widget);
+    if (out.lock !== lastSync.lock) NATIVE.setLock(!!S.session);
+    lastSync = out;
+  } catch (e) { }
+}
 const set = () => S.settings;
 function bump(k, n = 1) { S.stats[k] = (S.stats[k] || 0) + n; const d = S.daily[today()] ||= {}; d[k] = (d[k] || 0) + n; }
 
@@ -150,7 +170,7 @@ const Snd = {
     } catch (e) { }
     return this.ready();
   },
-  ready() { return !!this.ctx && this.ctx.state === 'running'; },
+  ready() { return !!NATIVE || (!!this.ctx && this.ctx.state === 'running'); },
   tone(t, f, d, type = 'sine', v = .5, out = this.bus, a = .005) {
     const c = this.ctx, o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t);
@@ -169,6 +189,7 @@ const Snd = {
     harsh(t, out) { for (let i = 0; i < 6; i++) Snd.tone(t + i * .2, i % 2 ? 3600 : 2900, .1, 'square', .35, out); return 1.2; },
   },
   start(id, quick = false) {
+    if (NATIVE) { this.init(); try { NATIVE.ringStart(id || '', !!quick); } catch (e) { } this.playing = true; this.muted = false; return true; }
     if (!this.init()) return false;
     this.stop(true);
     const st = set(), c = this.ctx, now = c.currentTime, vol = Math.max(.05, st.maxVol / 100), ramp = Math.max(1, st.ramp);
@@ -206,11 +227,13 @@ const Snd = {
     src.connect(lp); lp.connect(am); am.connect(g); g.connect(this.fx); src.start(t); lfo.start(t); src.stop(t + d); lfo.stop(t + d);
   },
   setMute(m) {
+    if (NATIVE) { if (this.muted !== m) { this.muted = m; try { NATIVE.ringMute(m); } catch (e) { } } return; }
     if (!this.ctx || this.muted === m) return; this.muted = m;
     const t = this.ctx.currentTime; this.mute.gain.cancelScheduledValues(t); this.mute.gain.setTargetAtTime(m ? 0 : 1, t, .08);
     if (m) try { navigator.vibrate && navigator.vibrate(0); } catch (e) { }
   },
   stop(keep) {
+    if (NATIVE) { this.playing = false; this.muted = false; if (!keep) try { NATIVE.ringStop(); } catch (e) { } return; }
     this.playing = false; clearInterval(this.timer); clearInterval(this.vibT);
     try { navigator.vibrate && navigator.vibrate(0); } catch (e) { }
     if (this.ctx && !keep) { const t = this.ctx.currentTime; this.master.gain.cancelScheduledValues(t); this.master.gain.setTargetAtTime(.0001, t, .05); }
@@ -364,6 +387,16 @@ function viewWidgets() {
 const seg = (k, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-a="set" data-k="${k}" data-v="${v}" class="${String(set()[k]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 const sw = (k, l, sub = '') => `<div class="row"><div class="lb">${l}${sub ? `<small>${sub}</small>` : ''}</div><label class="sw"><input type="checkbox" data-s="${k}" ${set()[k] ? 'checked' : ''}><span></span></label></div>`;
 const range = (k, l, min, max, step, unit, sub = '') => `<div class="row" style="flex-wrap:wrap"><div class="lb">${l}${sub ? `<small>${sub}</small>` : ''}</div><b id="v-${k}">${set()[k]}${unit}</b><input type="range" data-s="${k}" data-u="${unit}" min="${min}" max="${max}" step="${step}" value="${set()[k]}"></div>`;
+function phoneSetupHTML() {
+  let st = {}; try { st = JSON.parse(NATIVE.setupStatus()); } catch (e) { }
+  const row = (k, l, sub) => `<div class="row"><div class="lb">${l}<small>${sub}</small></div>${st[k] ? '<b style="color:var(--ac)">OK</b>' : `<button class="btn sm ac" data-a="setup" data-v="${k}">Fix</button>`}</div>`;
+  return `<div class="sec"><h2>Phone setup</h2><button class="btn sm ghost" data-a="tab" data-v="settings">Refresh</button></div><div class="card">
+${row('notifications', 'Notifications', 'Needed to ring when Wakey is closed')}
+${row('exact', 'Exact alarms', 'Rings at the exact minute')}
+${row('fullscreen', 'Full-screen alarm', 'Opens Wakey over the lock screen')}
+${row('battery', 'Battery: unrestricted', 'Stops Samsung from killing Wakey at night')}
+<p class="note">While an alarm rings, the volume buttons and Back are blocked, and Wakey keeps the alarm volume at your max.</p></div>`;
+}
 function viewSettings() {
   const st = set(), s = streakInfo();
   return `<div class="sec"><h2>Look</h2></div>
@@ -418,10 +451,10 @@ ${range('holdSec', 'Hold each pose', 2, 6, 1, ' s')}
 <div class="sec"><h2>Templates</h2></div>
 <div class="card">${[...BUILTIN_TPL, ...S.templates].map(t => `<div class="row"><div class="lb">${esc(t.name)}<small>${t.challenges.map(chalShort).join(' · ')}</small></div>${t.id[0] === 'b' ? '<span class="chip">Built in</span>' : `<button class="btn sm danger" data-a="deltpl" data-v="${t.id}">Delete</button>`}</div>`).join('')}<p class="note">Save your own from the alarm editor.</p></div>
 
-<div class="sec"><h2>Install</h2></div>
+${NATIVE ? phoneSetupHTML() : ''}<div class="sec"><h2>Install</h2></div>
 <div class="card"><p class="note" style="margin-top:0">In Chrome: menu (⋮) → <b>Add to Home screen</b> → Install. Wakey then opens like an app.</p>
 <button class="btn sm danger" data-a="reset">Erase all data</button></div>
-<p class="note" style="text-align:center">Wakey web test version 1.5</p>`;
+<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 1.6</p>`;
 }
 
 /* ---------- alarm editor ---------- */
@@ -681,6 +714,9 @@ function checkTick() {
       const al = S.alarms.find(a => a.id === S.session?.alarmId) || {};
       startSession({ id: 'rescue', label: 'Awake check missed', time: '', sound: al.sound, challenges: [{ type: 'math', n: 5, level: 2 }] }, { rescue: true });
     }
+  } else if (Date.now() >= C.times[C.i] + st.checkAnswer * 1000) {
+    C.failed = true; C.i++; if (C.i >= C.times.length) { markResult(C.date, false); S.checks = null; }
+    save(); startSession({ id: 'rescue', label: 'Awake check missed', time: '', sound: '', challenges: [{ type: 'math', n: 5, level: 2 }] }, { rescue: true });
   } else if (Date.now() >= C.times[C.i]) openCheck(false);
 }
 
@@ -753,6 +789,7 @@ const ACT = {
   addqr: (v, b) => { const ei = b && b.dataset.i; if (window.CamUI) CamUI.scanNew(async val => { const dup = S.qr.find(q => q.value === val); if (dup) { toast(`Already saved as "${dup.name}"`); if (ED && ei !== undefined) { const c = ED.challenges[ei]; if (!c.codes.includes(dup.id) && c.codes.length < 5) c.codes.push(dup.id); renderEditor(); } return; } const r = await ask('Name this code', `<p class="note">Got it! Give it a name so you know what to find.</p><input type="text" placeholder="Shampoo, toothpaste box…" style="width:100%">`, ['Cancel', 'Save']); if (r.i === 1) { const q = { id: uid(), name: r.v.trim() || 'Code ' + (S.qr.length + 1), value: val }; S.qr.push(q); save(); render(); toast('Code saved'); if (ED && ei !== undefined) { const c = ED.challenges[ei]; if (c.codes.length < 5) c.codes.push(q.id); renderEditor(); } } }); },
   delqr: v => { S.qr = S.qr.filter(q => q.id !== v); save(); render(); },
   deltpl: v => { S.templates = S.templates.filter(t => t.id !== v); save(); render(); },
+  setup: v => { try { NATIVE.openSetup(v); } catch (e) { } },
   reset: async () => { const r = await ask('Erase everything?', '<p>Alarms, streak, badges and settings will be deleted.</p>', ['Keep', 'Erase']); if (r.i === 1) { try { localStorage.removeItem('wakey-v1'); } catch (e) { } location.reload(); } },
   edclose: closeLayer,
   edt: v => { edTime(v); renderEditor(); },
@@ -839,9 +876,18 @@ function tick() {
 
 /* ---------- boot ---------- */
 load(); applyTheme(); render();
-if (S.session) { if (S.session.phase === 'done') renderDone(); else renderTapToResume(); }
+if (S.session) { if (S.session.phase === 'done') renderDone(); else if (NATIVE) renderSession(); else renderTapToResume(); }
 setInterval(tick, 1000); tick(); keepAwake();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
-window.WAKEY_VERSION = '1.5';
+if (!NATIVE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
+window.WAKEY_VERSION = '1.6';
 if ('serviceWorker' in navigator) { let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rl || !navigator.serviceWorker.controller) return; rl = true; if (!S.session) location.reload(); }); }
 window.Wakey = { S: () => S, startSession, save, render };
+window.wakeyNativeRing = () => {
+  if (!NATIVE) return; const id = NATIVE.takeLaunchAlarm(); if (!id) return;
+  if (S.session) { if (S.session.phase === 'ring' || S.session.phase === 'chal') renderSession(); return; }
+  if (id === 'check') { checkTick(); return; }
+  const a = S.alarms.find(x => x.id === id); if (!a) return;
+  const n = new Date(); S.fired[a.id] = `${dkey(n)} ${pad2(n.getHours())}:${pad2(n.getMinutes())}`; if (!a.days.length) a.enabled = false;
+  startSession(a);
+};
+if (NATIVE) { syncNative(); window.wakeyNativeRing(); if (S.session && S.session.phase !== 'done' && !NATIVE.isRinging() && S.session.phase !== 'snooze') Snd.start(S.session.sound, true); }
