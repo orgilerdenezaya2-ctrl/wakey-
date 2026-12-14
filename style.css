@@ -211,3 +211,45 @@ select,input[type=text]{background:var(--card2);border:0;border-radius:12px;padd
 .ov.flash{animation:flash .9s steps(1) infinite}
 @keyframes flash{0%{background:#fff;--cink:#2a0a22;--cmut:#6b3a5c}50%{background:var(--b2);--cink:#fff;--cmut:#f3d6dc}}
 .petcat{transition:transform .25s ease-out}
+/* ---- black cat animations (Duolingo-style) ---- */
+.bcat *{transform-box:view-box}
+.bcat .bc-body{transform-origin:100px 194px;animation:bcBreathe 3.2s ease-in-out infinite}
+.bcat .bc-face{transform-origin:100px 140px;animation:bcHead 3.2s ease-in-out infinite}
+.bcat .bc-eyes{transform-origin:100px 93px;animation:bcBlink 4.6s infinite}
+.bcat .bc-tail{transform-origin:136px 176px;animation:bcTail 2.4s ease-in-out infinite}
+.bcat .bc-earL{animation:bcEarL 6s infinite}
+.bcat .bc-earR{animation:bcEarR 7.3s infinite}
+.bcat .bc-z text{animation:zz 2.4s infinite}
+.bcat .bc-z text:nth-child(2){animation-delay:.6s}.bcat .bc-z text:nth-child(3){animation-delay:1.2s}
+.bcat .bc-spark>*{transform-origin:center;transform-box:fill-box;animation:bcTwinkle 1.1s ease-in-out infinite alternate}
+.bcat .bc-spark>*:nth-child(2n){animation-delay:.5s}
+.bcat .bc-heart{transform-box:fill-box;transform-origin:center;animation:bcHeart 1.8s ease-in-out infinite}
+.bcat .bc-armL{transform-origin:56px 140px;animation:bcWaveL .5s ease-in-out infinite alternate}
+.bcat .bc-armR{transform-origin:144px 140px;animation:bcWaveR .5s ease-in-out infinite alternate}
+.bcat.bc-m-sleepy .bc-body,.bcat.bc-m-sleepy .bc-face{animation-duration:4.6s}
+.bcat.bc-m-sleepy .bc-eyes{animation:none}
+.bcat.bc-m-sleepy .bc-tail{animation-duration:5s}
+.bcat.bc-m-excited{animation:bcBounce .55s cubic-bezier(.3,.7,.4,1) infinite alternate;transform-origin:50% 100%}
+.bcat.bc-m-excited .bc-tail{animation-duration:.6s}
+.bcat.bc-m-sad .bc-face{animation:bcSad 3.6s ease-in-out infinite}
+.bcat.bc-m-sad .bc-tail{animation:none}
+.bcat.bc-m-happy .bc-face{animation:bcTilt 2.6s ease-in-out infinite}
+@keyframes bcBreathe{50%{transform:scale(1.03,.97)}}
+@keyframes bcHead{50%{transform:translateY(2px)}}
+@keyframes bcBlink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes bcTail{50%{transform:rotate(-14deg)}}
+@keyframes bcEarL{0%,88%,94%,100%{transform:rotate(0)}91%{transform:rotate(-12deg)}}
+@keyframes bcEarR{0%,80%,86%,100%{transform:rotate(0)}83%{transform:rotate(12deg)}}
+@keyframes bcTwinkle{from{transform:scale(.6);opacity:.5}to{transform:scale(1.2);opacity:1}}
+@keyframes bcHeart{0%{transform:translateY(6px) scale(.7);opacity:0}30%{opacity:1}100%{transform:translateY(-14px) scale(1.15);opacity:0}}
+@keyframes bcWaveL{from{transform:rotate(10deg)}to{transform:rotate(-18deg)}}
+@keyframes bcWaveR{from{transform:rotate(-10deg)}to{transform:rotate(18deg)}}
+@keyframes bcBounce{from{transform:translateY(0) scale(1.04,.96)}to{transform:translateY(-10%) scale(.97,1.03)}}
+@keyframes bcSad{0%,100%{transform:translateY(3px) rotate(-2deg)}50%{transform:translateY(5px) rotate(2deg)}}
+@keyframes bcTilt{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+.celebrate{position:relative}
+.celebrate .cat.cjump{animation:cjump 1.1s cubic-bezier(.3,.7,.4,1) infinite}
+@keyframes cjump{0%,100%{transform:translateY(0) scale(1.06,.94)}15%{transform:translateY(0) scale(.94,1.06)}45%{transform:translateY(-38px) rotate(-6deg)}60%{transform:translateY(-38px) rotate(6deg)}85%{transform:translateY(0) scale(1.08,.92)}}
+.pet .bcat .bc-z{display:none}
+.pet .bcat.bc-m-excited{animation:none}
+@media (prefers-reduced-motion:reduce){.bcat,.bcat *{animation:none!important}}

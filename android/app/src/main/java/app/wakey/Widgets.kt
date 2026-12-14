@@ -27,15 +27,27 @@ object Widgets {
         return bestTime to (if (mins >= 60) "in ${mins / 60} h ${mins % 60} min" else "in $mins min")
     }
 
+    /** Picture of the chosen cat in a mood, e.g. cat_noir_happy (falls back to Noir). */
+    private fun catRes(c: Context, cat: String, mood: String): Int {
+        val id = c.resources.getIdentifier("cat_${cat}_${mood}", "drawable", c.packageName)
+        return if (id != 0) id else c.resources.getIdentifier("cat_noir_$mood", "drawable", c.packageName).takeIf { it != 0 } ?: R.drawable.cat_noir_sleepy
+    }
+
     fun updateAll(c: Context) {
         val m = AppWidgetManager.getInstance(c)
         val w = try { JSONObject(Alarms.prefs(c).getString("widget", "{}")) } catch (e: Exception) { JSONObject() }
         val (t, sub) = nextText(c)
-        val nv = RemoteViews(c.packageName, R.layout.widget_next).apply { setTextViewText(R.id.time, t); setTextViewText(R.id.sub, sub); setOnClickPendingIntent(R.id.root, open(c)) }
+        val cat = w.optString("cat", "noir").ifEmpty { "noir" }
+        val nv = RemoteViews(c.packageName, R.layout.widget_next).apply {
+            setTextViewText(R.id.time, t); setTextViewText(R.id.sub, sub)
+            setImageViewResource(R.id.cat, catRes(c, cat, "sleepy"))
+            setOnClickPendingIntent(R.id.root, open(c))
+        }
         m.updateAppWidget(ComponentName(c, NextAlarmWidget::class.java), nv)
         val sv = RemoteViews(c.packageName, R.layout.widget_streak).apply {
-            setTextViewText(R.id.count, w.optInt("streak", 0).toString())
-            setTextViewText(R.id.mood, w.optString("line", "day streak"))
+            val n = w.optInt("streak", 0)
+            setTextViewText(R.id.count, "$n day streak")
+            setImageViewResource(R.id.cat, catRes(c, cat, w.optString("mood", "sleepy")))
             setOnClickPendingIntent(R.id.root, open(c))
         }
         m.updateAppWidget(ComponentName(c, StreakWidget::class.java), sv)

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:gravity="center" android:padding="10dp" android:background="@drawable/widget_bg">
-    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🔥" android:textSize="26sp" />
-    <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#F4B8CC" android:textSize="32sp" android:textStyle="bold" />
-    <TextView android:id="@+id/mood" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="day streak" android:textColor="#F7EDE9" android:textSize="12sp" />
+    android:orientation="vertical" android:gravity="center" android:padding="6dp" android:background="@drawable/widget_bg">
+    <ImageView android:id="@+id/cat" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:scaleType="fitCenter" android:src="@drawable/cat_noir_sleepy" android:contentDescription="Wakey cat" />
+    <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 day streak" android:textColor="#F4B8CC" android:textSize="16sp" android:textStyle="bold" />
 </LinearLayout>

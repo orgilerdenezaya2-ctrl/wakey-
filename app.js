@@ -25,7 +25,8 @@ const PALETTES = [
   { id: 'golden', name: 'Golden Hour', b1: '#0e0a0b', b2: '#6b2150', ac: '#ffcf7a', card: '#1c1116', card2: '#2e1a24', unlock: 7 },
 ]
 const FONTS = ['Fredoka', 'Nunito', 'Baloo 2', 'Quicksand', 'Comfortaa'];
-const MASCOTS = window.CatArt.LIST.map(c => [c.id, c.name]);
+const MASCOTS = window.BlackCat.LIST.map(c => [c.id, c.name]).concat(window.CatArt.LIST.map(c => [c.id, c.name]));
+const IS_BLACK = id => window.BlackCat.LIST.some(c => c.id === id);
 const OLD_CAT = { grey: 'mochi', black: 'luna', tabby: 'biscuit', white: 'snowball' };
 const SOUNDS = [['smoke', 'Smoke alarm'], ['klaxon', 'Klaxon horn'], ['panic', 'Panic siren'], ['buzzer', 'Game-show buzzer'], ['chaos', 'Chaos beeps'], ['radar', 'Hard radar'], ['digital', 'Digital beep']];
 /* Objects the offline detector (COCO-SSD) can recognise, bedroom-friendly only */
@@ -59,7 +60,7 @@ const BADGES = [
 const DEF = {
   v: 1,
   settings: {
-    palette: 'velvet', font: 'Fredoka', mascot: 'mochi', keepAwake: false, escalate: true,
+    palette: 'velvet', font: 'Fredoka', mascot: 'noir', keepAwake: false, escalate: true,
     sound: 'smoke', maxVol: 100, ramp: 30, vibrate: true, silence: 20, silenceExtend: true,
     snooze: false, snoozeMin: 1, order: 'random', leavePenalty: true, leaveType: 'random',
     camMode: 'auto', holdSec: 3, poseSet: 'upper', squatDepth: 'normal',
@@ -80,10 +81,11 @@ function load() {
   for (const k of Object.keys(DEF)) if (S[k] === undefined) S[k] = clone(DEF[k]);
   S.stats = Object.assign(clone(DEF.stats), S.stats);
   if (OLD_CAT[S.settings.mascot]) S.settings.mascot = OLD_CAT[S.settings.mascot];
-  if (!MASCOTS.some(m => m[0] === S.settings.mascot)) S.settings.mascot = 'mochi';
+  if (!MASCOTS.some(m => m[0] === S.settings.mascot)) S.settings.mascot = 'noir';
   if ((S.v || 1) < 2) { S.v = 2; S.settings.silenceExtend = true; S.settings.silence = Math.max(S.settings.silence, 20); S.settings.maxVol = 100; }
   if (S.v < 3) { S.v = 3; S.settings.objects = clone(DEF.settings.objects); }
   if (S.v < 5) { S.v = 5; S.settings.palette = 'velvet'; }
+  if (S.v < 6) { S.v = 6; S.settings.mascot = 'noir'; }
   const okS = id => SOUNDS.some(x => x[0] === id);
   if (!okS(S.settings.sound)) S.settings.sound = 'smoke';
   S.alarms.forEach(a => { if (a.sound && !okS(a.sound)) a.sound = ''; });
@@ -103,7 +105,7 @@ function syncNative() {
       alarms: JSON.stringify(S.alarms.map(a => ({ id: a.id, time: a.time, days: a.days, enabled: a.enabled, sound: a.sound || '' }))),
       settings: JSON.stringify({ sound: st.sound, maxVol: st.maxVol, ramp: st.ramp, vibrate: st.vibrate }),
       checks: JSON.stringify(S.checks ? { times: S.checks.times.slice(S.checks.i), answer: st.checkAnswer } : {}),
-      widget: JSON.stringify({ streak: streakInfo().count, line: moodLine(mood()) }),
+      widget: JSON.stringify({ streak: streakInfo().count, line: moodLine(mood()), cat: S.settings.mascot, mood: mood() }),
       lock: String(!!S.session),
     };
     if (out.settings !== lastSync.settings) NATIVE.setSettings(out.settings);
@@ -128,10 +130,8 @@ function applyTheme() {
 }
 
 /* ---------- art ---------- */
-function catSVG(v = set().mascot, mood = 'sleepy', cls = 'cat') { return window.CatArt.svg(v, mood, cls); }
-function logoSVG(cls = 'logo') {
-  return `<svg class="${cls}" viewBox="0 0 100 100" aria-label="Wakey"><rect width="100" height="100" rx="24" fill="#4a1838"/><g fill="none" stroke="#f4b8cc" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M50 47Q27 44 17 61Q11 77 26 81H78Q88 80 87 70Q86 64 81 59"/><path d="M29 50q3 4 1 9M37 46.5q3 4 1 9M22 57q3 3 1.5 8" stroke-width="2"/><path d="M22 80Q27 88 46 86Q55 85 58 81" /><path d="M56 81q4-6 8 0M66 81q4-6 8 0" fill="#4a1838"/><path d="M59 79v2M61 79v2M69 79v2M71 79v2" stroke-width="1.4"/><path d="M48 51Q46 36 54 31L52 18L62 27Q66 26 70 27L80 18L78 31Q86 37 84 51Q82 63 66 64Q51 63 48 51Z" fill="#4a1838"/><path d="M55.5 27l-.8-5 4.6 4.4M76.5 27l.8-5-4.6 4.4" stroke-width="1.6"/><path d="M56.5 46q3.5 3.2 7 0M68.5 46q3.5 3.2 7 0" stroke-width="2.2"/><path d="M57 47.2l-1.4 1.6M60 48.4v1.8M63 47.2l1.4 1.6M69 47.2l-1.4 1.6M72 48.4v1.8M75 47.2l1.4 1.6" stroke-width="1.2"/><path d="M64.6 51.5h2.8l-1.4 1.6z" stroke-width="1.6"/><path d="M66 53.1q-1.3 2-3.2 1.1M66 53.1q1.3 2 3.2 1.1" stroke-width="1.5"/><path d="M53 53.5l-10-1M53 56l-9 3M79 53.5l10-1M79 56l9 3" stroke-width="1.4"/><g stroke-width="2.4"><path d="M40 31h5l-5 5h5" stroke="#e0b45c"/><path d="M28 19h7l-7 7h7" stroke="#e0b45c"/><path d="M12 6h9l-9 9h9" stroke="#e0b45c"/></g></g></svg>`;
-}
+function catSVG(v = set().mascot, mood = 'sleepy', cls = 'cat') { return IS_BLACK(v) ? window.BlackCat.svg(v, mood, cls) : window.CatArt.svg(v, mood, cls); }
+function logoSVG(cls = 'logo') { return window.BlackCat.logo('noir', cls); }
 const IC = {
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M5 3L2 6M19 3l3 3"/></svg>',
   flame: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-4-1-6 1-9z"/></svg>',
@@ -450,7 +450,7 @@ ${range('holdSec', 'Hold each pose', 2, 6, 1, ' s')}
 ${NATIVE ? phoneSetupHTML() : ''}<div class="sec"><h2>Install</h2></div>
 <div class="card"><p class="note" style="margin-top:0">In Chrome: menu (⋮) → <b>Add to Home screen</b> → Install. Wakey then opens like an app.</p>
 <button class="btn sm danger" data-a="reset">Erase all data</button></div>
-<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 1.7</p>`;
+<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 1.8</p>`;
 }
 
 /* ---------- alarm editor ---------- */
@@ -650,7 +650,7 @@ function finishSession() {
 function renderDone() {
   const s = S.session, inf = streakInfo(), got = checkBadges();
   const checks = S.checks && !s.test && !s.rescue;
-  $('#layer').innerHTML = `${ovStart()}<div class="celebrate">${catSVG(set().mascot, 'excited')}<h1>${s.rescue ? 'Phew, awake again!' : 'You did it!'}</h1>
+  $('#layer').innerHTML = `${ovStart()}<div class="celebrate">${catSVG(set().mascot, 'excited', 'cat cjump')}<h1>${s.rescue ? 'Phew, awake again!' : 'You did it!'}</h1>
 ${s.test ? '<p class="mut">Test finished. Tests do not change your streak.</p>' : checks ? `<p>Now stay awake. <b>${S.checks.times.length - S.checks.i} awake checks</b> will pop up in the next ${set().checkWindow} min. Answer each within ${set().checkAnswer} s.</p>` : `<div class="flame">${IC.flame.replace('<svg', '<svg width="56" height="56" style="vertical-align:-8px"')} ${inf.count}</div><p>day streak</p>`}
 ${got.map(b => `<div class="badge-pop">${badgeSVG(b.id).replace('<svg', '<svg width="48" height="48" style="vertical-align:middle"')} New badge: <b>${b.name}</b></div>`).join('')}
 <button class="btn ac wide" data-a="sdone" style="min-height:60px;font-size:20px">Done</button></div></div>`;
