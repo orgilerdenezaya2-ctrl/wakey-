@@ -5,6 +5,8 @@
   const loadScript1 = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
   const CDN = { 'vendor/tf/tf.min.js': 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js', 'vendor/tf/coco-ssd.min.js': 'https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js', 'vendor/tf/jsQR.js': 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js' };
   const loadScript = rel => loadScript1(abs(rel)).catch(() => loadScript1(CDN[rel]));
+  /* Never wait forever: reject if a promise takes longer than ms. */
+  const TO = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
   const h = (s) => { const d = document.createElement('div'); d.innerHTML = s.trim(); return d.firstChild; };
   const escT = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -22,7 +24,9 @@
       const v = await import(abs('vendor/mediapipe/vision_bundle.mjs'));
       const fs = await v.FilesetResolver.forVisionTasks(abs('vendor/mediapipe/wasm'));
       const opt = d => ({ baseOptions: { modelAssetPath: abs('models/pose_landmarker_lite.task'), delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
-      try { POSE = await v.PoseLandmarker.createFromOptions(fs, opt('GPU')); } catch (e) { POSE = await v.PoseLandmarker.createFromOptions(fs, opt('CPU')); }
+      // GPU can hang inside the Android app's WebView, so the app uses CPU; browsers try GPU for 8 s first.
+      if (window.WakeyNative) POSE = await v.PoseLandmarker.createFromOptions(fs, opt('CPU'));
+      else try { POSE = await TO(v.PoseLandmarker.createFromOptions(fs, opt('GPU')), 8000); } catch (e) { POSE = await v.PoseLandmarker.createFromOptions(fs, opt('CPU')); }
       poseMode = 'VIDEO'; return POSE;
     })().catch(e => { poseP = null; throw e; });
   }
@@ -54,9 +58,11 @@
     const mode = window.Wakey.S().settings.camMode;
     if (mode === 'photo' || LIVE_OK === false || !navigator.mediaDevices?.getUserMedia) return null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: facing === 'user' ? 640 : 1280 }, height: { ideal: facing === 'user' ? 480 : 720 } }, audio: false });
+      const gum = navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: facing === 'user' ? 640 : 1280 }, height: { ideal: facing === 'user' ? 480 : 720 } }, audio: false });
+      let stream;
+      try { stream = await TO(gum, 12000); } catch (e) { gum.then(st => st.getTracks().forEach(t => t.stop()), () => { }); throw e; }
       const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.setAttribute('playsinline', ''); v.srcObject = stream;
-      box.prepend(v); await v.play(); LIVE_OK = true;
+      box.prepend(v); try { await TO(v.play(), 6000); } catch (e) { stream.getTracks().forEach(t => t.stop()); v.remove(); throw e; } LIVE_OK = true;
       if (facing === 'user') box.classList.add('mirror');
       return { v, stop: () => stream.getTracks().forEach(t => t.stop()) };
     } catch (e) {
@@ -197,7 +203,7 @@
     const count = () => { api.sound.ding(); api.bump('squats'); api.progress(1); const el = host.querySelector('#sq'); if (el) el.textContent = step.done; };
     (async () => {
       ui.msg('Loading body tracker…');
-      try { await getPose(); } catch (e) { ui.msg('Could not load the body tracker. Check your internet. (In the Claude preview link this needs the GitHub version.)'); api.fallback && setTimeout(api.fallback, 2500); return; }
+      try { await TO(getPose(), 25000); } catch (e) { ui.msg('Could not load the body tracker. Check your internet. (In the Claude preview link this needs the GitHub version.)'); api.fallback && setTimeout(api.fallback, 2500); return; }
       if (!alive) return;
       cam = await openCam(ui.box, 'user');
       if (!alive) { cam && cam.stop(); return; }
@@ -247,7 +253,7 @@
     showT();
     (async () => {
       ui.msg('Loading body tracker…');
-      try { await getPose(); } catch (e) { ui.msg('Could not load the body tracker. Check your internet. (In the Claude preview link this needs the GitHub version.)'); api.fallback && setTimeout(api.fallback, 2500); return; }
+      try { await TO(getPose(), 25000); } catch (e) { ui.msg('Could not load the body tracker. Check your internet. (In the Claude preview link this needs the GitHub version.)'); api.fallback && setTimeout(api.fallback, 2500); return; }
       if (!alive) return;
       cam = await openCam(ui.box, 'user');
       if (!alive) { cam && cam.stop(); return; }
@@ -294,7 +300,7 @@
     };
     showT();
     (async () => {
-      try { dec = await getDecoder(); } catch (e) { ui.msg('Could not load the code scanner.'); api.fallback && setTimeout(api.fallback, 2500); return; }
+      try { dec = await TO(getDecoder(), 15000); } catch (e) { ui.msg('Could not load the code scanner.'); api.fallback && setTimeout(api.fallback, 2500); return; }
       cam = await openCam(ui.box, 'environment');
       if (!alive) { cam && cam.stop(); return; }
       if (!cam) { photoFallback(ui, 'environment', async img => { const v = await dec(img); if (!v) ui.msg('No code found. Get closer and try again.'); else if (check(v)) ui.msg(''); }, 'Take photo of the code'); return; }
@@ -326,7 +332,7 @@
     el.querySelector('#qcancel').onclick = close;
     const got = v => { if (!v || !alive) return; close(); cb(v); };
     (async () => {
-      let dec; try { dec = await getDecoder(); } catch (e) { ui.msg('Could not load the code scanner.'); api.fallback && setTimeout(api.fallback, 2500); return; }
+      let dec; try { dec = await TO(getDecoder(), 15000); } catch (e) { ui.msg('Could not load the code scanner.'); api.fallback && setTimeout(api.fallback, 2500); return; }
       cam = await openCam(ui.box, 'environment');
       if (!alive) { cam && cam.stop(); return; }
       if (!cam) { photoFallback(ui, 'environment', async img => { const v = await dec(img); v ? got(v) : ui.msg('No code found. Get closer and try again.'); }, 'Take photo of the code'); return; }

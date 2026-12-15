@@ -25,8 +25,8 @@ const PALETTES = [
   { id: 'golden', name: 'Golden Hour', b1: '#0e0a0b', b2: '#6b2150', ac: '#ffcf7a', card: '#1c1116', card2: '#2e1a24', unlock: 7 },
 ]
 const FONTS = ['Fredoka', 'Nunito', 'Baloo 2', 'Quicksand', 'Comfortaa'];
-const MASCOTS = window.BlackCat.LIST.map(c => [c.id, c.name]).concat(window.CatArt.LIST.map(c => [c.id, c.name]));
-const IS_BLACK = id => window.BlackCat.LIST.some(c => c.id === id);
+const MASCOTS = (window.BlackCat ? window.BlackCat.LIST : []).map(c => [c.id, c.name]).concat((window.CatArt ? window.CatArt.LIST : []).map(c => [c.id, c.name]));
+const IS_BLACK = id => !!window.BlackCat && window.BlackCat.LIST.some(c => c.id === id);
 const OLD_CAT = { grey: 'mochi', black: 'luna', tabby: 'biscuit', white: 'snowball' };
 const SOUNDS = [['smoke', 'Smoke alarm'], ['klaxon', 'Klaxon horn'], ['panic', 'Panic siren'], ['buzzer', 'Game-show buzzer'], ['chaos', 'Chaos beeps'], ['radar', 'Hard radar'], ['digital', 'Digital beep']];
 /* Objects the offline detector (COCO-SSD) can recognise, bedroom-friendly only */
@@ -68,7 +68,7 @@ const DEF = {
     checks: true, checkCount: 5, checkWindow: 15, checkAnswer: 60,
     celebrate: true, objects: Object.fromEntries(OBJECTS.map(o => [o[0], !!o[2]])),
   },
-  alarms: [], templates: [], qr: [], history: {}, daily: {},
+  alarms: [], templates: [], qr: [], history: {}, daily: {}, faults: {},
   stats: { problems: 0, squats: 0, poses: 0, photos: 0, scans: 0, wakes: 0, early: 0 },
   badges: {}, session: null, checks: null, fired: {},
 };
@@ -86,6 +86,10 @@ function load() {
   if (S.v < 3) { S.v = 3; S.settings.objects = clone(DEF.settings.objects); }
   if (S.v < 5) { S.v = 5; S.settings.palette = 'velvet'; }
   if (S.v < 6) { S.v = 6; S.settings.mascot = 'noir'; }
+  // v7: the 1.8 Android app failed to open on 15 Dec (a file was missing). That morning counts as won.
+  if (S.v < 7) { S.v = 7; S.faults['2026-12-15'] = true; if (S.history['2026-12-15'] !== 'win' && dkey(new Date()) >= '2026-12-15') S.history['2026-12-15'] = 'win'; if (S.checks && S.checks.date === '2026-12-15') S.checks.failed = false; }
+  // The emergency screen in index.html (shown when the app itself breaks) leaves a note: that day is safe.
+  try { const f = JSON.parse(localStorage.getItem('wakey-fault') || 'null'); if (f && f.date) { S.faults[f.date] = true; if (f.won) S.history[f.date] = 'win'; localStorage.removeItem('wakey-fault'); } } catch (e) { }
   const okS = id => SOUNDS.some(x => x[0] === id);
   if (!okS(S.settings.sound)) S.settings.sound = 'smoke';
   S.alarms.forEach(a => { if (a.sound && !okS(a.sound)) a.sound = ''; });
@@ -130,8 +134,8 @@ function applyTheme() {
 }
 
 /* ---------- art ---------- */
-function catSVG(v = set().mascot, mood = 'sleepy', cls = 'cat') { return IS_BLACK(v) ? window.BlackCat.svg(v, mood, cls) : window.CatArt.svg(v, mood, cls); }
-function logoSVG(cls = 'logo') { return window.BlackCat.logo('noir', cls); }
+function catSVG(v = set().mascot, mood = 'sleepy', cls = 'cat') { if (IS_BLACK(v)) return window.BlackCat.svg(v, mood, cls); if (window.CatArt) return window.CatArt.svg(v, mood, cls); return `<img class="${cls}" src="icons/icon.svg" alt="">`; }
+function logoSVG(cls = 'logo') { return window.BlackCat ? window.BlackCat.logo('noir', cls) : `<img class="${cls}" src="icons/icon.svg" alt="Wakey">`; }
 const IC = {
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M5 3L2 6M19 3l3 3"/></svg>',
   flame: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-4-1-6 1-9z"/></svg>',
@@ -281,6 +285,7 @@ function checkBadges() {
   if (got.length) save(); return got;
 }
 function markResult(date, ok) {
+  if (!ok && S.faults && S.faults[date]) ok = true; // app problems never cost a streak
   if (ok) S.history[date] = 'win'; else if (S.history[date] !== 'win') S.history[date] = 'fail';
   save();
 }
@@ -592,11 +597,31 @@ ${set().snooze && !s.rescue ? `<button class="btn ghost wide" data-a="snooze">Sn
     MATH = { cur: mathQ(st.level), inp: '' }; $('#prob').textContent = MATH.cur.q + ' = ?';
   } else {
     L.innerHTML = `${ovStart()}${head}<div id="camhost" style="flex:1;display:flex;flex-direction:column"></div></div>`;
-    if (window.CamUI) SESSION_UI = CamUI.mount($('#camhost'), st, { progress: stepProgress, settings: set(), qr: S.qr, objects: OBJECTS.filter(o => set().objects[o[0]]), toast, sound: Snd, bump, fallback: () => { const s2 = S.session; if (s2 !== s) return; s2.steps[s2.si] = { type: 'math', total: 10, level: 3, done: 0 }; save(); toast('Camera challenge not available here. Math instead!', 3500); renderSession(); } });
+    if (!window.CamUI) { setTimeout(() => camToMath(s, 'Camera part did not load. Math instead!'), 50); return; }
+    SESSION_UI = CamUI.mount($('#camhost'), st, { progress: stepProgress, settings: set(), qr: S.qr, objects: OBJECTS.filter(o => set().objects[o[0]]), toast, sound: Snd, bump, fallback: () => camToMath(s, 'Camera challenge not available here. Math instead!') });
+    camWatch(s);
   }
   updateQuiet();
 }
-let MATH = null;
+let MATH = null, CAMWD = 0;
+/* Swap a stuck camera step for math. The app failed, not you, so this day cannot be lost. */
+function camToMath(s, msg) {
+  const s2 = S.session; if (!s2 || s2 !== s || s2.phase === 'done') return;
+  clearTimeout(CAMWD);
+  s2.steps[s2.si] = { type: 'math', total: 10, level: 3, done: 0 };
+  if (!s2.test) S.faults[s2.date] = true;
+  save(); toast(msg, 3500); renderSession();
+}
+/* Watchdog: if a camera step is still loading after 10 s, offer math; after 25 s switch by itself. */
+function camWatch(s) {
+  clearTimeout(CAMWD);
+  const si = s.si, stuck = () => { const h = $('#camhost'), s2 = S.session; return s2 === s && s2.si === si && h && /Loading|Starting camera/i.test(h.textContent) && !(h.querySelector('video') && h.querySelector('video').readyState >= 2); };
+  CAMWD = setTimeout(() => {
+    if (!stuck()) return;
+    const h = $('#camhost'); if (h && !h.querySelector('.stuckbtn')) { const b = document.createElement('button'); b.className = 'btn wide stuckbtn'; b.style.marginTop = '12px'; b.textContent = 'Stuck loading? Do math instead'; b.onclick = () => camToMath(s, 'Math instead!'); h.appendChild(b); }
+    CAMWD = setTimeout(() => { if (stuck()) camToMath(s, 'Camera took too long. Math instead!'); }, 15000);
+  }, 10000);
+}
 function mathKey(v) {
   const s = S.session; if (!s || !MATH) return;
   const a = $('#ans');
@@ -875,9 +900,10 @@ load(); applyTheme(); render();
 if (S.session) { if (S.session.phase === 'done') renderDone(); else if (NATIVE) renderSession(); else renderTapToResume(); }
 setInterval(tick, 1000); tick(); keepAwake();
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
-window.WAKEY_VERSION = '1.7';
+window.WAKEY_VERSION = '1.9';
 if ('serviceWorker' in navigator) { let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rl || !navigator.serviceWorker.controller) return; rl = true; if (!S.session) location.reload(); }); }
 window.Wakey = { S: () => S, startSession, save, render };
+window.WAKEY_OK = true;
 window.wakeyNativeRing = () => {
   if (!NATIVE) return; const id = NATIVE.takeLaunchAlarm(); if (!id) return;
   if (S.session) { if (S.session.phase === 'ring' || S.session.phase === 'chal') renderSession(); return; }

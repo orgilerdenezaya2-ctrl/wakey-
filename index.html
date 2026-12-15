@@ -12,18 +12,52 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@500;700;800&family=Baloo+2:wght@500;600;700&family=Quicksand:wght@500;600;700&family=Comfortaa:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=11">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@500;700;800&family=Baloo+2:wght@500;600;700&family=Quicksand:wght@500;600;700&family=Comfortaa:wght@500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <div id="app"><div class="boot">Waking up Wakey…</div></div>
 <div id="layer"></div>
 <div id="toast"></div>
 <canvas id="confetti"></canvas>
+<script>
+/* Emergency screen. If the app itself fails to start (for example a missing file), the alarm must still be
+   stoppable: after 8 s (or on a startup error) show simple math that stops the ring. The day counts as won. */
+(function () {
+  var shown = false;
+  function rescue() {
+    if (shown || window.WAKEY_OK) return; shown = true;
+    var N = 5, n = 0, cur, inp = '';
+    function q() { var a = 2 + Math.floor(Math.random() * 18), b = 2 + Math.floor(Math.random() * 9); cur = Math.random() < .5 ? [a + ' + ' + b, a + b] : [a + ' × ' + b, a * b]; inp = ''; draw(); }
+    function day() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+    function draw() {
+      document.body.innerHTML = '<div style="position:fixed;inset:0;background:#0e080d;color:#f7ede9;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center">' +
+        '<div style="font-size:15px;color:#f4b8cc">Wakey had a problem, so here is simple math to stop the alarm. Your streak is safe.</div>' +
+        '<div style="font-size:16px">' + n + ' of ' + N + '</div><div style="font-size:44px;font-weight:700">' + cur[0] + ' = ?</div>' +
+        '<div style="font-size:40px;min-height:50px;color:#f4b8cc">' + (inp || '&nbsp;') + '</div>' +
+        '<div id="rk" style="display:grid;grid-template-columns:repeat(3,80px);gap:10px">' +
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 'del', 0, 'OK'].map(function (k) { return '<button data-k="' + k + '" style="height:64px;border:0;border-radius:16px;font-size:24px;background:' + (k === 'OK' ? '#f4b8cc;color:#2a0a22' : '#2b1528;color:#fff') + '">' + (k === 'del' ? '⌫' : k) + '</button>'; }).join('') + '</div></div>';
+      document.getElementById('rk').onclick = function (e) {
+        var k = e.target.getAttribute('data-k'); if (k == null) return;
+        if (k === 'del') inp = inp.slice(0, -1); else if (k === 'OK') { if (+inp === cur[1]) { n++; if (n >= N) return finish(); q(); return; } inp = ''; } else if (inp.length < 4) inp += k;
+        draw();
+      };
+    }
+    function finish() {
+      try { if (window.WakeyNative) { WakeyNative.ringStop(); WakeyNative.setLock(false); } } catch (e) { }
+      try { localStorage.setItem('wakey-fault', JSON.stringify({ date: day(), won: true })); } catch (e) { }
+      document.body.innerHTML = '<div style="position:fixed;inset:0;background:#0e080d;color:#f7ede9;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center"><div style="font-size:34px;font-weight:700">Alarm off</div><div>Sorry! Your streak is safe. Please update Wakey.</div><button onclick="location.reload()" style="height:56px;padding:0 28px;border:0;border-radius:16px;font-size:20px;background:#f4b8cc;color:#2a0a22">Try opening Wakey again</button></div>';
+    }
+    q();
+  }
+  window.addEventListener('error', function () { setTimeout(rescue, 300); });
+  setTimeout(rescue, 8000);
+})();
+</script>
 <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
-<script src="blackcats.js?v=11"></script>
-<script src="cats.js?v=11"></script>
-<script src="app.js?v=11"></script>
-<script src="cam.js?v=11"></script>
+<script src="blackcats.js?v=12"></script>
+<script src="cats.js?v=12"></script>
+<script src="app.js?v=12"></script>
+<script src="cam.js?v=12"></script>
 </body>
 </html>
