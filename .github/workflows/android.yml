@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Fingerprint the native part
+        run: echo "NATIVE_HASH=$(find android -type f -not -path '*/build/*' | sort | xargs sha256sum | sha256sum | cut -c1-16)" >> $GITHUB_ENV
       - name: Bundle the web app into the APK
         run: |
           mkdir -p android/app/src/main/assets/web
@@ -26,12 +28,19 @@ jobs:
           gradle-version: '8.7'
       - name: Build
         run: gradle -p android assembleRelease --stacktrace
-      - name: Rename
-        run: cp android/app/build/outputs/apk/release/app-release.apk wakey.apk
+      - name: Rename + web update files
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk wakey.apk
+          (cd android/app/src/main/assets && zip -qr "$GITHUB_WORKSPACE/web.zip" web -x 'web/models/*' 'web/vendor/*')
+          echo "{\"build\": ${{ github.run_number }}, \"nativeHash\": \"$NATIVE_HASH\"}" > webver.json
+          cat webver.json; unzip -l web.zip | tail -1
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Wakey 1.0.${{ github.run_number }}
           body: Android app. On your phone, download wakey.apk and open it to install.
-          files: wakey.apk
+          files: |
+            wakey.apk
+            web.zip
+            webver.json
           make_latest: true

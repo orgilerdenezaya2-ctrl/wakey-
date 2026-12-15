@@ -337,7 +337,7 @@ function nextHTML() {
 function viewHome() {
   const st = set(), n = new Date(), nx = nextAlarm();
   const alarms = [...S.alarms].sort((a, b) => a.time.localeCompare(b.time));
-  return `<div class="nextline" id="nxt">${nextHTML()}</div>
+  return `${updBannerHTML()}<div class="nextline" id="nxt">${nextHTML()}</div>
 <div class="row" style="padding:6px 2px"><div class="lb">Keep screen on<small>Alarms only ring while Wakey is open. Leave it open and charging.</small></div><label class="sw"><input type="checkbox" data-s="keepAwake" ${st.keepAwake ? 'checked' : ''}><span></span></label></div>
 <div class="sec"><h2>Your alarms</h2><button class="btn sm ac" data-a="new">+ New alarm</button></div>
 ${alarms.length ? alarms.map(a => `<div class="card alarm ${a.enabled ? '' : 'off'}">
@@ -459,7 +459,8 @@ ${NATIVE ? '<div class="row"><button class="btn sm ghost" data-a="testvideo">Tes
 ${NATIVE ? phoneSetupHTML() : ''}<div class="sec"><h2>Install</h2></div>
 <div class="card"><p class="note" style="margin-top:0">In Chrome: menu (⋮) → <b>Add to Home screen</b> → Install. Wakey then opens like an app.</p>
 <button class="btn sm danger" data-a="reset">Erase all data</button></div>
-<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 2.2</p>`;
+${NATIVE ? `<div class="sec"><h2>Updates</h2></div><div class="card"><div class="row"><div class="lb">Wakey ${esc(appVer().name || '')}<small>Screens build ${appVer().web || '?'}. Small updates install by themselves when you open Wakey.</small></div><button class="btn sm ghost" data-a="checkupd">Check now</button></div></div>` : ''}
+<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 2.3</p>`;
 }
 
 /* ---------- alarm editor ---------- */
@@ -826,6 +827,8 @@ const ACT = {
   preview: () => Snd.preview(set().sound),
   lightpreview: () => { $('#layer').innerHTML = `${ovStart()}<div class="ring"><h1>Wake-up light</h1><p class="mut">${set().chalMode} · ${set().chalLight}%</p></div></div>`; setTimeout(() => { if (!S.session) $('#layer').innerHTML = ''; }, 3000); },
   testcheck: () => openCheck(true),
+  checkupd: () => { if (!NATIVE || !NATIVE.checkUpdate) return; UPD.manual = true; toast('Checking for updates…', 2500); NATIVE.checkUpdate(true); },
+  installapk: () => { if (!NATIVE || !NATIVE.installApk) return; UPD.dl = 'Starting download…'; render(); NATIVE.installApk(); },
   testvideo: () => {
     if (!window.CamUI || !NATIVE || !NATIVE.videoBegin) return toast('Test video works in the Android app only.', 3500);
     const L = $('#layer'); L.innerHTML = `${ovStart()}<div id="camhost" style="flex:1;display:flex;flex-direction:column"></div></div>`;
@@ -896,6 +899,39 @@ document.addEventListener('visibilitychange', () => {
   else { if (s && s.left) { s.left = false; addExtra(); } keepAwake(); if (s && !Snd.ready()) renderTapToResume(); }
 });
 
+/* ---------- self-update (Android app) ---------- */
+// Small updates (screens, cats, challenges) download by themselves and apply when no alarm is running.
+// Bigger updates (phone side) show a banner with an Install button.
+var UPD = { st: null, dl: '', manual: false, lastTouch: 0 }; // var: home screen may render before this line runs
+function appVer() { try { return JSON.parse(NATIVE.appVersion()); } catch (e) { return {}; } }
+function updBannerHTML() {
+  if (!UPD || !UPD.st || !UPD.st.apkNeeded) return '';
+  return `<div class="card" style="margin-bottom:10px;border:2px solid var(--ac)"><div class="row"><div class="lb">New Wakey app (1.0.${UPD.st.latest}) is ready<small>${UPD.dl ? esc(UPD.dl) : 'This one changes the phone side, so it needs a quick install.'}</small></div><button class="btn sm ac" data-a="installapk">Install</button></div></div>`;
+}
+window.wakeyUpdate = st => {
+  UPD.st = st;
+  if (UPD.manual) { UPD.manual = false; toast(st.error ? 'Could not check: ' + st.error : st.webReady ? 'Update downloaded! Applying…' : st.apkNeeded ? 'A new app version is ready. See the banner on Alarms.' : 'Wakey is up to date.', 3500); }
+  if (st.apkNeeded && TAB === 'home' && !S.session) render();
+};
+window.wakeyApk = m => {
+  if (m === 'allow') { UPD.dl = ''; toast('Allow "Install unknown apps" for Wakey, then come back and tap Install again.', 6000); }
+  else if (m === 'install') { UPD.dl = 'Opening the installer…'; }
+  else if (/^error:/.test(m)) { UPD.dl = ''; toast('Download failed: ' + m.slice(6), 5000); }
+  else UPD.dl = 'Downloading ' + m + '%';
+  if (TAB === 'home' && !S.session) render();
+};
+function updTick() {
+  if (!UPD.st || !UPD.st.webReady || S.session || S.checks?.open) return;
+  if ($('#layer').innerHTML.trim() || Date.now() - UPD.lastTouch < 15000) return;
+  UPD.st.webReady = false; toast('Updating Wakey…', 1500); setTimeout(() => NATIVE.reloadApp(), 900);
+}
+document.addEventListener('pointerdown', () => { UPD.lastTouch = Date.now(); }, { passive: true });
+if (NATIVE && NATIVE.checkUpdate) {
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) NATIVE.checkUpdate(false); });
+  setTimeout(() => NATIVE.checkUpdate(false), 3000);
+  setInterval(updTick, 2000);
+}
+
 /* ---------- main tick ---------- */
 let lastMin = '';
 function tick() {
@@ -925,10 +961,11 @@ load(); applyTheme(); render();
 if (S.session) { if (S.session.phase === 'done') renderDone(); else if (NATIVE) renderSession(); else renderTapToResume(); }
 setInterval(tick, 1000); tick(); keepAwake();
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
-window.WAKEY_VERSION = '2.2';
+window.WAKEY_VERSION = '2.3';
 if ('serviceWorker' in navigator) { let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rl || !navigator.serviceWorker.controller) return; rl = true; if (!S.session) location.reload(); }); }
 window.Wakey = { S: () => S, startSession, save, render };
 window.WAKEY_OK = true;
+if (NATIVE && NATIVE.ready) try { NATIVE.ready(); } catch (e) { }
 window.wakeyNativeRing = () => {
   if (!NATIVE) return; const id = NATIVE.takeLaunchAlarm(); if (!id) return;
   if (S.session) { if (S.session.phase === 'ring' || S.session.phase === 'chal') renderSession(); return; }

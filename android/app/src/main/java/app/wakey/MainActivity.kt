@@ -17,6 +17,8 @@ import java.io.InputStream
 
 class MainActivity : Activity() {
     lateinit var web: WebView
+    @Volatile var jsReady = false
+    fun toJs(code: String) = runOnUiThread { if (loaded) web.evaluateJavascript(code, null) }
     @Volatile var lock = false
     private var pendingPerm: PermissionRequest? = null
     private var loaded = false
@@ -42,7 +44,14 @@ class MainActivity : Activity() {
                 try { startActivity(Intent(Intent.ACTION_VIEW, r.url)) } catch (e: Exception) { }
                 return true
             }
-            override fun onPageFinished(v: WebView, url: String) { loaded = true; deliverAlarm() }
+            override fun onPageStarted(v: WebView, url: String, fav: android.graphics.Bitmap?) { jsReady = false }
+            override fun onPageFinished(v: WebView, url: String) {
+                loaded = true; deliverAlarm()
+                // A downloaded update that does not start within 12 s is removed and the built-in copy is used.
+                if (Updater.usingUpdate(this@MainActivity)) {
+                    web.postDelayed({ if (!jsReady && Updater.usingUpdate(this@MainActivity)) { Updater.markBad(this@MainActivity); web.reload() } }, 12000)
+                }
+            }
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(req: PermissionRequest) {
@@ -116,7 +125,8 @@ class MainActivity : Activity() {
         override fun handle(path: String): WebResourceResponse? {
             val clean = path.substringBefore("?")
             return try {
-                val s: InputStream = assets.open(clean)
+                val upd = Updater.override(this@MainActivity, clean)
+                val s: InputStream = if (upd != null) upd.inputStream() else assets.open(clean)
                 val ext = clean.substringAfterLast('.', "")
                 WebResourceResponse(types[ext] ?: "application/octet-stream", if (ext in listOf("html", "js", "mjs", "css", "json", "svg")) "utf-8" else null, s)
             } catch (e: Exception) { null }
