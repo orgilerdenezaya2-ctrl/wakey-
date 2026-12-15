@@ -47,23 +47,39 @@ class MainActivity : Activity() {
         web.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(req: PermissionRequest) {
                 runOnUiThread {
-                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) req.grant(req.resources)
-                    else { pendingPerm = req; requestPermissions(arrayOf(Manifest.permission.CAMERA), 11) }
+                    val need = needed(req)
+                    if (need.isEmpty()) grantAllowed(req) else { pendingPerm = req; requestPermissions(need.toTypedArray(), 11) }
                 }
             }
         }
         setContentView(web)
         web.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
-        val want = mutableListOf(Manifest.permission.CAMERA)
+        val want = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33) want.add(Manifest.permission.POST_NOTIFICATIONS)
         val missing = want.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 10)
         stashAlarm(intent)
     }
 
+    /** Android permissions a web camera/mic request still needs. */
+    private fun needed(req: PermissionRequest): List<String> {
+        val out = mutableListOf<String>()
+        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in req.resources && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) out.add(Manifest.permission.CAMERA)
+        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in req.resources && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) out.add(Manifest.permission.RECORD_AUDIO)
+        return out
+    }
+    /** Grant what Android allows (camera without mic is fine: the video just has no sound). */
+    private fun grantAllowed(req: PermissionRequest) {
+        val ok = req.resources.filter {
+            (it == PermissionRequest.RESOURCE_VIDEO_CAPTURE && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) ||
+            (it == PermissionRequest.RESOURCE_AUDIO_CAPTURE && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+        }
+        if (ok.isEmpty()) req.deny() else req.grant(ok.toTypedArray())
+    }
+
     override fun onRequestPermissionsResult(rc: Int, perms: Array<out String>, res: IntArray) {
         super.onRequestPermissionsResult(rc, perms, res)
-        pendingPerm?.let { p -> if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) p.grant(p.resources) else p.deny() }
+        pendingPerm?.let { grantAllowed(it) }
         pendingPerm = null
     }
 

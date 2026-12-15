@@ -63,7 +63,7 @@ const DEF = {
     palette: 'velvet', font: 'Fredoka', mascot: 'noir', keepAwake: false, escalate: true,
     sound: 'smoke', maxVol: 100, ramp: 30, vibrate: true, silence: 20, silenceExtend: true,
     snooze: false, snoozeMin: 1, order: 'random', leavePenalty: true, leaveType: 'random',
-    camMode: 'auto', holdSec: 3, poseSet: 'upper', squatDepth: 'normal', recordWake: true, recordMax: '2',
+    camMode: 'auto', holdSec: 3, poseSet: 'upper', squatDepth: 'normal', recordWake: true, recordMax: '2', recordSound: 'mic',
     chalMode: 'light', chalLight: 85, sunrise: true, flash: true,
     checks: true, checkCount: 5, checkWindow: 15, checkAnswer: 60,
     celebrate: true, objects: Object.fromEntries(OBJECTS.map(o => [o[0], !!o[2]])),
@@ -445,6 +445,7 @@ ${range('checkAnswer', 'Time to answer', 20, 120, 10, ' s', 'If time runs out th
 ${range('holdSec', 'Hold each pose', 2, 6, 1, ' s')}
 ${sw('recordWake', 'Record my wake-up video', NATIVE ? 'Films you during squats and poses. Saved in DCIM/Wakey on your phone.' : 'Works in the Android app only.')}
 ${NATIVE ? '<div class="row"><button class="btn sm ghost" data-a="testvideo">Test video (5 s)</button></div>' : ''}
+<div class="row" style="flex-wrap:wrap"><div class="lb">Video sound<small>The mic hears you and the alarm song.</small></div>${seg('recordSound', [['mic', 'Sound on'], ['off', 'No sound']])}</div>
 <div class="row" style="flex-wrap:wrap"><div class="lb">Video length<small>Recording stops when the camera challenges end or at this limit.</small></div>${seg('recordMax', [['1', '1 min'], ['2', '2 min'], ['3', '3 min'], ['5', '5 min']])}</div>
 <div class="row" style="flex-wrap:wrap"><div class="lb">Squat depth</div>${seg('squatDepth', [['easy', 'Easy'], ['normal', 'Normal'], ['deep', 'Deep']])}</div>
 </div>
@@ -458,7 +459,7 @@ ${NATIVE ? '<div class="row"><button class="btn sm ghost" data-a="testvideo">Tes
 ${NATIVE ? phoneSetupHTML() : ''}<div class="sec"><h2>Install</h2></div>
 <div class="card"><p class="note" style="margin-top:0">In Chrome: menu (⋮) → <b>Add to Home screen</b> → Install. Wakey then opens like an app.</p>
 <button class="btn sm danger" data-a="reset">Erase all data</button></div>
-<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 2.1</p>`;
+<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 2.2</p>`;
 }
 
 /* ---------- alarm editor ---------- */
@@ -615,7 +616,7 @@ function recorderFor(s, st) {
   const left = Number(set().recordMax || 2) * 60000 - (s.recMs || 0);
   if (left < 3000) return null;
   return {
-    maxMs: left,
+    maxMs: left, sound: set().recordSound !== 'off',
     begin(mime) { const d = new Date(), ext = /mp4/.test(mime) ? 'mp4' : 'webm'; return NATIVE.videoBegin(`Wakey_${dkey(d)}_${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}.${ext}`, mime.split(';')[0]); },
     chunk(b64) { NATIVE.videoChunk(b64); },
     fail(why) { toast('Video not saved: ' + why, 5000); },
@@ -828,7 +829,7 @@ const ACT = {
   testvideo: () => {
     if (!window.CamUI || !NATIVE || !NATIVE.videoBegin) return toast('Test video works in the Android app only.', 3500);
     const L = $('#layer'); L.innerHTML = `${ovStart()}<div id="camhost" style="flex:1;display:flex;flex-direction:column"></div></div>`;
-    const fake = { recMs: 0 }, rec = recorderFor(fake, { type: 'squats' }) || { begin: m => NATIVE.videoBegin('Wakey_test.' + (/mp4/.test(m) ? 'mp4' : 'webm'), m.split(';')[0]), chunk: b => NATIVE.videoChunk(b), end: () => { const w = NATIVE.videoEnd(); toast(w && !/^ERR/.test(w) ? 'Saved to ' + w : 'Video not saved: ' + (w ? w.slice(4) : 'unknown problem'), 5000); }, fail: why => toast('Video not saved: ' + why, 5000) };
+    const fake = { recMs: 0 }, rec = recorderFor(fake, { type: 'squats' }) || { sound: set().recordSound !== 'off', begin: m => NATIVE.videoBegin('Wakey_test.' + (/mp4/.test(m) ? 'mp4' : 'webm'), m.split(';')[0]), chunk: b => NATIVE.videoChunk(b), end: () => { const w = NATIVE.videoEnd(); toast(w && !/^ERR/.test(w) ? 'Saved to ' + w : 'Video not saved: ' + (w ? w.slice(4) : 'unknown problem'), 5000); }, fail: why => toast('Video not saved: ' + why, 5000) };
     CamUI.testVideo($('#camhost'), rec, () => { L.innerHTML = ''; });
   },
   addqr: (v, b) => { const ei = b && b.dataset.i; if (window.CamUI) CamUI.scanNew(async val => { const dup = S.qr.find(q => q.value === val); if (dup) { toast(`Already saved as "${dup.name}"`); if (ED && ei !== undefined) { const c = ED.challenges[ei]; if (!c.codes.includes(dup.id) && c.codes.length < 5) c.codes.push(dup.id); renderEditor(); } return; } const r = await ask('Name this code', `<p class="note">Got it! Give it a name so you know what to find.</p><input type="text" placeholder="Shampoo, toothpaste box…" style="width:100%">`, ['Cancel', 'Save']); if (r.i === 1) { const q = { id: uid(), name: r.v.trim() || 'Code ' + (S.qr.length + 1), value: val }; S.qr.push(q); save(); render(); toast('Code saved'); if (ED && ei !== undefined) { const c = ED.challenges[ei]; if (c.codes.length < 5) c.codes.push(q.id); renderEditor(); } } }); },
@@ -924,7 +925,7 @@ load(); applyTheme(); render();
 if (S.session) { if (S.session.phase === 'done') renderDone(); else if (NATIVE) renderSession(); else renderTapToResume(); }
 setInterval(tick, 1000); tick(); keepAwake();
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
-window.WAKEY_VERSION = '2.1';
+window.WAKEY_VERSION = '2.2';
 if ('serviceWorker' in navigator) { let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rl || !navigator.serviceWorker.controller) return; rl = true; if (!S.session) location.reload(); }); }
 window.Wakey = { S: () => S, startSession, save, render };
 window.WAKEY_OK = true;

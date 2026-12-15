@@ -24,12 +24,14 @@
       const v = await import(abs('vendor/mediapipe/vision_bundle.mjs'));
       const fs = await v.FilesetResolver.forVisionTasks(abs('vendor/mediapipe/wasm'));
       const opt = d => ({ baseOptions: { modelAssetPath: abs('models/pose_landmarker_lite.task'), delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
-      // GPU can hang inside the Android app's WebView, so the app uses CPU; browsers try GPU for 8 s first.
-      if (window.WakeyNative) POSE = await v.PoseLandmarker.createFromOptions(fs, opt('CPU'));
-      else try { POSE = await TO(v.PoseLandmarker.createFromOptions(fs, opt('GPU')), 8000); } catch (e) { POSE = await v.PoseLandmarker.createFromOptions(fs, opt('CPU')); }
+      // GPU is much faster (less lag). If it fails or hangs for 8 s, use CPU.
+      try { POSE = await TO(v.PoseLandmarker.createFromOptions(fs, opt('GPU')), 8000); } catch (e) { POSE = await v.PoseLandmarker.createFromOptions(fs, opt('CPU')); }
       poseMode = 'VIDEO'; return POSE;
     })().catch(e => { poseP = null; throw e; });
   }
+  /* Body tracking ~11 times a second (not every frame) so the screen and the video stay smooth. */
+  let poseLast = 0;
+  const poseSlot = () => { const n = performance.now(); if (n - poseLast < (document.querySelector('.recdot') ? 110 : 85)) return false; poseLast = n; return true; };
   async function poseOn(src, isImage) {
     const p = await getPose(), want = isImage ? 'IMAGE' : 'VIDEO';
     if (poseMode !== want) { await p.setOptions({ runningMode: want }); poseMode = want; }
@@ -54,11 +56,14 @@
   /* ---------- camera ---------- */
   const CamUI = { picking: false };
   let LIVE_OK = null;
-  async function openCam(box, facing) {
+  async function openCam(box, facing, withAudio) {
     const mode = window.Wakey.S().settings.camMode;
     if (mode === 'photo' || LIVE_OK === false || !navigator.mediaDevices?.getUserMedia) return null;
     try {
-      const gum = navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: facing === 'user' ? 640 : 1280 }, height: { ideal: facing === 'user' ? 480 : 720 } }, audio: false });
+      const vc = { facingMode: facing, width: { ideal: facing === 'user' ? 640 : 1280 }, height: { ideal: facing === 'user' ? 480 : 720 } };
+      // Sound for the wake-up video: raw mic (no echo cancelling) so the alarm song is heard too.
+      const AUD = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+      const gum = withAudio ? navigator.mediaDevices.getUserMedia({ video: vc, audio: AUD }).catch(() => navigator.mediaDevices.getUserMedia({ video: vc, audio: false })) : navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: facing === 'user' ? 640 : 1280 }, height: { ideal: facing === 'user' ? 480 : 720 } }, audio: false });
       let stream;
       try { stream = await TO(gum, 12000); } catch (e) { gum.then(st => st.getTracks().forEach(t => t.stop()), () => { }); throw e; }
       const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.setAttribute('playsinline', ''); v.srcObject = stream;
@@ -76,8 +81,8 @@
     if (!rec) return;
     if (!cam || !cam.stream) return rec.fail && rec.fail('the live camera did not start');
     if (!window.MediaRecorder) return rec.fail && rec.fail('this phone cannot record video here');
-    const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
-    let mr; try { mr = new MediaRecorder(cam.stream, type ? { mimeType: type, videoBitsPerSecond: 1500000 } : {}); } catch (e) { try { mr = new MediaRecorder(cam.stream); } catch (e2) { return rec.fail && rec.fail('recorder error: ' + e2.message); } }
+    const type = (cam.stream.getAudioTracks().length ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1,opus', 'video/webm;codecs=vp8,opus'] : []).concat(['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']).find(t => MediaRecorder.isTypeSupported(t)) || '';
+    let mr; try { mr = new MediaRecorder(cam.stream, type ? { mimeType: type, videoBitsPerSecond: 1200000, audioBitsPerSecond: 96000 } : {}); } catch (e) { try { mr = new MediaRecorder(cam.stream); } catch (e2) { return rec.fail && rec.fail('recorder error: ' + e2.message); } }
     let chain = Promise.resolve(), t0 = Date.now(), ok = false;
     try { ok = rec.begin(mr.mimeType || type || 'video/webm') !== false; } catch (e) { return rec.fail && rec.fail('app error: ' + e.message); }
     if (!ok) return rec.fail && rec.fail('the app could not start saving');
@@ -86,11 +91,11 @@
     mr.ondataavailable = e => {
       if (!e.data || !e.data.size) return;
       const blob = e.data; bytes += blob.size;
-      chain = chain.then(() => new Promise(res => { const fr = new FileReader(); fr.onload = () => { try { rec.chunk(String(fr.result).split(',')[1] || ''); } catch (er) { } res(); }; fr.onerror = res; fr.readAsDataURL(blob); }));
+      chain = chain.then(() => new Promise(res => { const fr = new FileReader(); fr.onload = () => { try { { const u = String(fr.result), i = u.indexOf('base64,'); rec.chunk(i < 0 ? '' : u.slice(i + 7)); }; } catch (er) { } res(); }; fr.onerror = res; fr.readAsDataURL(blob); }));
     };
     mr.onerror = e => { rec.fail && rec.fail('recorder error: ' + ((e.error && e.error.message) || 'unknown')); };
     mr.onstop = () => { dot.remove(); chain = chain.then(() => { try { if (!bytes) rec.fail && rec.fail('no video data came from the camera'); rec.end(Date.now() - t0); } catch (er) { rec.fail && rec.fail('app error: ' + er.message); } }); };
-    mr.start(1000);
+    mr.start(2000);
     const timer = setTimeout(() => { if (mr.state !== 'inactive') mr.stop(); }, rec.maxMs);
     const stopCam = cam.stop;
     cam.stop = () => { clearTimeout(timer); if (mr.state !== 'inactive') mr.stop(); setTimeout(stopCam, 200); };
@@ -230,7 +235,7 @@
       ui.msg('Loading body tracker…');
       try { await TO(getPose(), 25000); } catch (e) { ui.msg('Could not load the body tracker. Check your internet. (In the Claude preview link this needs the GitHub version.)'); api.fallback && setTimeout(api.fallback, 2500); return; }
       if (!alive) return;
-      cam = await openCam(ui.box, 'user');
+      cam = await openCam(ui.box, 'user', !!(api.record && api.record.sound));
       if (!alive) { cam && cam.stop(); return; }
       recordCam(cam, api.record);
       if (!cam) {
@@ -250,7 +255,7 @@
       ui.msg('Squat down low, then stand up');
       const loop = async () => {
         if (!alive) return; raf = requestAnimationFrame(loop);
-        if (!cam.v.videoWidth) return;
+        if (!cam.v.videoWidth || !poseSlot()) return;
         let r; try { r = await poseOn(cam.v, false); } catch (e) { return; }
         const L = r.landmarks && r.landmarks[0];
         drawPose(ui.cv, L, cam.v.videoWidth, cam.v.videoHeight, acCol());
@@ -281,7 +286,7 @@
       ui.msg('Loading body tracker…');
       try { await TO(getPose(), 25000); } catch (e) { ui.msg('Could not load the body tracker. Check your internet. (In the Claude preview link this needs the GitHub version.)'); api.fallback && setTimeout(api.fallback, 2500); return; }
       if (!alive) return;
-      cam = await openCam(ui.box, 'user');
+      cam = await openCam(ui.box, 'user', !!(api.record && api.record.sound));
       if (!alive) { cam && cam.stop(); return; }
       recordCam(cam, api.record);
       if (!cam) {
@@ -296,7 +301,7 @@
       ring(0);
       const loop = async () => {
         if (!alive) return; raf = requestAnimationFrame(loop);
-        if (!cam.v.videoWidth) return;
+        if (!cam.v.videoWidth || !poseSlot()) return;
         let r; try { r = await poseOn(cam.v, false); } catch (e) { return; }
         const L = r.landmarks && r.landmarks[0], p = cur(), now = performance.now(), dt = lastT ? now - lastT : 0; lastT = now;
         drawPose(ui.cv, L, cam.v.videoWidth, cam.v.videoHeight, acCol());
@@ -372,7 +377,7 @@
   CamUI.testVideo = async (host, rec, onDone) => {
     const ui = shell(host, '<b>Test video</b><small class="mut">Recording 5 seconds…</small>');
     LIVE_OK = null;
-    let cam = null; try { cam = await openCam(ui.box, 'user'); } catch (e) { }
+    let cam = null; try { cam = await openCam(ui.box, 'user', !!rec.sound); } catch (e) { }
     if (!cam) { rec.fail('the live camera did not start (check camera permission)'); onDone(); return; }
     ui.msg('');
     rec.maxMs = 5000; const end = rec.end; rec.end = ms => { end(ms); cam.stop(); setTimeout(onDone, 400); };
