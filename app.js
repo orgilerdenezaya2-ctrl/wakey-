@@ -63,7 +63,7 @@ const DEF = {
     palette: 'velvet', font: 'Fredoka', mascot: 'noir', keepAwake: false, escalate: true,
     sound: 'smoke', maxVol: 100, ramp: 30, vibrate: true, silence: 20, silenceExtend: true,
     snooze: false, snoozeMin: 1, order: 'random', leavePenalty: true, leaveType: 'random',
-    camMode: 'auto', holdSec: 3, poseSet: 'upper', squatDepth: 'normal',
+    camMode: 'auto', holdSec: 3, poseSet: 'upper', squatDepth: 'normal', recordWake: true, recordMax: '2',
     chalMode: 'light', chalLight: 85, sunrise: true, flash: true,
     checks: true, checkCount: 5, checkWindow: 15, checkAnswer: 60,
     celebrate: true, objects: Object.fromEntries(OBJECTS.map(o => [o[0], !!o[2]])),
@@ -443,6 +443,8 @@ ${range('checkAnswer', 'Time to answer', 20, 120, 10, ' s', 'If time runs out th
 <div class="card"><div class="row" style="flex-wrap:wrap"><div class="lb">Camera mode<small>Live is best. Take-photo mode works everywhere.</small></div>${seg('camMode', [['auto', 'Auto'], ['live', 'Live'], ['photo', 'Take photo']])}</div>
 <div class="row" style="flex-wrap:wrap"><div class="lb">Pose type<small>Upper body = only face, shoulders and hands need to be seen. Quiet, no bending.</small></div>${seg('poseSet', [['upper', 'Upper body'], ['all', 'Plus full body']])}</div>
 ${range('holdSec', 'Hold each pose', 2, 6, 1, ' s')}
+${sw('recordWake', 'Record my wake-up video', NATIVE ? 'Films you during squats and poses. Saved in DCIM/Wakey on your phone.' : 'Works in the Android app only.')}
+<div class="row" style="flex-wrap:wrap"><div class="lb">Video length<small>Recording stops when the camera challenges end or at this limit.</small></div>${seg('recordMax', [['1', '1 min'], ['2', '2 min'], ['3', '3 min'], ['5', '5 min']])}</div>
 <div class="row" style="flex-wrap:wrap"><div class="lb">Squat depth</div>${seg('squatDepth', [['easy', 'Easy'], ['normal', 'Normal'], ['deep', 'Deep']])}</div>
 </div>
 
@@ -455,7 +457,7 @@ ${range('holdSec', 'Hold each pose', 2, 6, 1, ' s')}
 ${NATIVE ? phoneSetupHTML() : ''}<div class="sec"><h2>Install</h2></div>
 <div class="card"><p class="note" style="margin-top:0">In Chrome: menu (⋮) → <b>Add to Home screen</b> → Install. Wakey then opens like an app.</p>
 <button class="btn sm danger" data-a="reset">Erase all data</button></div>
-<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 1.8</p>`;
+<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 2.0</p>`;
 }
 
 /* ---------- alarm editor ---------- */
@@ -598,12 +600,25 @@ ${set().snooze && !s.rescue ? `<button class="btn ghost wide" data-a="snooze">Sn
   } else {
     L.innerHTML = `${ovStart()}${head}<div id="camhost" style="flex:1;display:flex;flex-direction:column"></div></div>`;
     if (!window.CamUI) { setTimeout(() => camToMath(s, 'Camera part did not load. Math instead!'), 50); return; }
-    SESSION_UI = CamUI.mount($('#camhost'), st, { progress: stepProgress, settings: set(), qr: S.qr, objects: OBJECTS.filter(o => set().objects[o[0]]), toast, sound: Snd, bump, fallback: () => camToMath(s, 'Camera challenge not available here. Math instead!') });
+    SESSION_UI = CamUI.mount($('#camhost'), st, { record: recorderFor(s, st), progress: stepProgress, settings: set(), qr: S.qr, objects: OBJECTS.filter(o => set().objects[o[0]]), toast, sound: Snd, bump, fallback: () => camToMath(s, 'Camera challenge not available here. Math instead!') });
     camWatch(s);
   }
   updateQuiet();
 }
 let MATH = null, CAMWD = 0;
+/* Wake-up video: squats and poses are filmed and saved to DCIM/Wakey (Android app). One video per camera step;
+   the total per alarm is limited by the "Video length" setting. */
+function recorderFor(s, st) {
+  if (!NATIVE || !NATIVE.videoBegin || !set().recordWake || (st.type !== 'squats' && st.type !== 'poses')) return null;
+  const left = Number(set().recordMax || 2) * 60000 - (s.recMs || 0);
+  if (left < 3000) return null;
+  return {
+    maxMs: left,
+    begin(mime) { const d = new Date(), ext = /mp4/.test(mime) ? 'mp4' : 'webm'; return NATIVE.videoBegin(`Wakey_${dkey(d)}_${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}.${ext}`, mime.split(';')[0]); },
+    chunk(b64) { NATIVE.videoChunk(b64); },
+    end(ms) { s.recMs = (s.recMs || 0) + ms; save(); const where = NATIVE.videoEnd(); if (where) toast('Wake-up video saved to ' + where, 3500); },
+  };
+}
 /* Swap a stuck camera step for math. The app failed, not you, so this day cannot be lost. */
 function camToMath(s, msg) {
   const s2 = S.session; if (!s2 || s2 !== s || s2.phase === 'done') return;
@@ -900,7 +915,7 @@ load(); applyTheme(); render();
 if (S.session) { if (S.session.phase === 'done') renderDone(); else if (NATIVE) renderSession(); else renderTapToResume(); }
 setInterval(tick, 1000); tick(); keepAwake();
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
-window.WAKEY_VERSION = '1.9';
+window.WAKEY_VERSION = '2.0';
 if ('serviceWorker' in navigator) { let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rl || !navigator.serviceWorker.controller) return; rl = true; if (!S.session) location.reload(); }); }
 window.Wakey = { S: () => S, startSession, save, render };
 window.WAKEY_OK = true;

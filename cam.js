@@ -64,11 +64,31 @@
       const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.setAttribute('playsinline', ''); v.srcObject = stream;
       box.prepend(v); try { await TO(v.play(), 6000); } catch (e) { stream.getTracks().forEach(t => t.stop()); v.remove(); throw e; } LIVE_OK = true;
       if (facing === 'user') box.classList.add('mirror');
-      return { v, stop: () => stream.getTracks().forEach(t => t.stop()) };
+      return { v, stream, stop: () => stream.getTracks().forEach(t => t.stop()) };
     } catch (e) {
       if (mode === 'auto') LIVE_OK = false;
       return null;
     }
+  }
+  /* Film the camera stream (wake-up video). Chunks go straight to the app every second, so long videos
+     never sit in memory. cam.stop() ends the video first, then the camera. */
+  function recordCam(cam, rec) {
+    if (!rec || !cam || !cam.stream || !window.MediaRecorder) return;
+    const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+    let mr; try { mr = new MediaRecorder(cam.stream, type ? { mimeType: type, videoBitsPerSecond: 1500000 } : {}); } catch (e) { return; }
+    let chain = Promise.resolve(), t0 = Date.now(), ok = false;
+    try { ok = rec.begin(mr.mimeType || type || 'video/webm') !== false; } catch (e) { return; }
+    if (!ok) return;
+    mr.ondataavailable = e => {
+      if (!e.data || !e.data.size) return;
+      const blob = e.data;
+      chain = chain.then(() => new Promise(res => { const fr = new FileReader(); fr.onload = () => { try { rec.chunk(String(fr.result).split(',')[1] || ''); } catch (er) { } res(); }; fr.onerror = res; fr.readAsDataURL(blob); }));
+    };
+    mr.onstop = () => { chain = chain.then(() => { try { rec.end(Date.now() - t0); } catch (er) { } }); };
+    mr.start(1000);
+    const timer = setTimeout(() => { if (mr.state !== 'inactive') mr.stop(); }, rec.maxMs);
+    const stopCam = cam.stop;
+    cam.stop = () => { clearTimeout(timer); if (mr.state !== 'inactive') mr.stop(); setTimeout(stopCam, 200); };
   }
   function takePhoto(facing) {
     return new Promise(res => {
@@ -207,6 +227,7 @@
       if (!alive) return;
       cam = await openCam(ui.box, 'user');
       if (!alive) { cam && cam.stop(); return; }
+      recordCam(cam, api.record);
       if (!cam) {
         let want = 'down';
         const lab = () => want === 'down' ? 'Photo of you squatting low' : 'Photo of you standing up';
@@ -257,6 +278,7 @@
       if (!alive) return;
       cam = await openCam(ui.box, 'user');
       if (!alive) { cam && cam.stop(); return; }
+      recordCam(cam, api.record);
       if (!cam) {
         photoFallback(ui, 'user', async img => {
           const r = await poseOn(img, true), L = r.landmarks && r.landmarks[0], p = cur();

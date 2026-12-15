@@ -15,6 +15,9 @@ class Bridge(private val a: MainActivity) {
     private val c get() = a.applicationContext
 
     @JavascriptInterface fun isNative() = true
+    @JavascriptInterface fun videoBegin(name: String, mime: String) = Videos.begin(c, name, mime)
+    @JavascriptInterface fun videoChunk(b64: String) = Videos.chunk(b64)
+    @JavascriptInterface fun videoEnd(): String = Videos.end(c)
     @JavascriptInterface fun setAlarms(json: String) = Alarms.save(c, json)
     @JavascriptInterface fun setChecks(json: String) = Alarms.saveChecks(c, json)
     @JavascriptInterface fun setSettings(json: String) { Alarms.prefs(c).edit().putString("settings", json).apply() }
