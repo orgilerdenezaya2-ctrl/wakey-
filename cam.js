@@ -73,18 +73,23 @@
   /* Film the camera stream (wake-up video). Chunks go straight to the app every second, so long videos
      never sit in memory. cam.stop() ends the video first, then the camera. */
   function recordCam(cam, rec) {
-    if (!rec || !cam || !cam.stream || !window.MediaRecorder) return;
+    if (!rec) return;
+    if (!cam || !cam.stream) return rec.fail && rec.fail('the live camera did not start');
+    if (!window.MediaRecorder) return rec.fail && rec.fail('this phone cannot record video here');
     const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
-    let mr; try { mr = new MediaRecorder(cam.stream, type ? { mimeType: type, videoBitsPerSecond: 1500000 } : {}); } catch (e) { return; }
+    let mr; try { mr = new MediaRecorder(cam.stream, type ? { mimeType: type, videoBitsPerSecond: 1500000 } : {}); } catch (e) { try { mr = new MediaRecorder(cam.stream); } catch (e2) { return rec.fail && rec.fail('recorder error: ' + e2.message); } }
     let chain = Promise.resolve(), t0 = Date.now(), ok = false;
-    try { ok = rec.begin(mr.mimeType || type || 'video/webm') !== false; } catch (e) { return; }
-    if (!ok) return;
+    try { ok = rec.begin(mr.mimeType || type || 'video/webm') !== false; } catch (e) { return rec.fail && rec.fail('app error: ' + e.message); }
+    if (!ok) return rec.fail && rec.fail('the app could not start saving');
+    let bytes = 0;
+    const dot = document.createElement('div'); dot.className = 'recdot'; dot.textContent = 'REC'; (cam.v.parentNode || document.body).appendChild(dot);
     mr.ondataavailable = e => {
       if (!e.data || !e.data.size) return;
-      const blob = e.data;
+      const blob = e.data; bytes += blob.size;
       chain = chain.then(() => new Promise(res => { const fr = new FileReader(); fr.onload = () => { try { rec.chunk(String(fr.result).split(',')[1] || ''); } catch (er) { } res(); }; fr.onerror = res; fr.readAsDataURL(blob); }));
     };
-    mr.onstop = () => { chain = chain.then(() => { try { rec.end(Date.now() - t0); } catch (er) { } }); };
+    mr.onerror = e => { rec.fail && rec.fail('recorder error: ' + ((e.error && e.error.message) || 'unknown')); };
+    mr.onstop = () => { dot.remove(); chain = chain.then(() => { try { if (!bytes) rec.fail && rec.fail('no video data came from the camera'); rec.end(Date.now() - t0); } catch (er) { rec.fail && rec.fail('app error: ' + er.message); } }); };
     mr.start(1000);
     const timer = setTimeout(() => { if (mr.state !== 'inactive') mr.stop(); }, rec.maxMs);
     const stopCam = cam.stop;
@@ -362,6 +367,16 @@
       const loop = async () => { if (!alive) return; raf = requestAnimationFrame(loop); if (busy || !cam.v.videoWidth) return; busy = true; try { got(await dec(cam.v)); } catch (e) { } busy = false; };
       loop();
     })();
+  };
+  /* Settings > "Test video": film 5 s with the front camera and save it, showing any error. */
+  CamUI.testVideo = async (host, rec, onDone) => {
+    const ui = shell(host, '<b>Test video</b><small class="mut">Recording 5 seconds…</small>');
+    LIVE_OK = null;
+    let cam = null; try { cam = await openCam(ui.box, 'user'); } catch (e) { }
+    if (!cam) { rec.fail('the live camera did not start (check camera permission)'); onDone(); return; }
+    ui.msg('');
+    rec.maxMs = 5000; const end = rec.end; rec.end = ms => { end(ms); cam.stop(); setTimeout(onDone, 400); };
+    recordCam(cam, rec);
   };
   CamUI.POSES = POSES;
   CamUI._test = async img => { const r = await poseOn(img, true), L = r.landmarks && r.landmarks[0]; if (!L) return 'no person'; const g = geo(L); return 'upright:' + upright(L) + ' ' + POSES.concat(POSES_FULL).map(p => `${p.id}:${vis(L, p.need, .3) ? (p.ok(L, g) ? 'YES' : 'no') : 'hidden'}`).join(' '); };

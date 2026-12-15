@@ -253,3 +253,6 @@ select,input[type=text]{background:var(--card2);border:0;border-radius:12px;padd
 .pet .bcat .bc-z{display:none}
 .pet .bcat.bc-m-excited{animation:none}
 @media (prefers-reduced-motion:reduce){.bcat,.bcat *{animation:none!important}}
+.recdot{position:absolute;top:10px;left:10px;z-index:4;background:#e0245e;color:#fff;font-size:12px;font-weight:700;padding:3px 9px 3px 20px;border-radius:12px;animation:recb 1s infinite}
+.recdot::before{content:'';position:absolute;left:8px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:#fff}
+@keyframes recb{50%{opacity:.55}}
