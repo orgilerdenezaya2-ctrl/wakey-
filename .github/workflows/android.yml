@@ -31,6 +31,7 @@ jobs:
       - name: Rename + web update files
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk wakey.apk
+          cp android/guard/build/outputs/apk/release/guard-release.apk wakey-guard.apk
           (cd android/app/src/main/assets && zip -qr "$GITHUB_WORKSPACE/web.zip" web -x 'web/models/*' 'web/vendor/*')
           echo "{\"build\": ${{ github.run_number }}, \"nativeHash\": \"$NATIVE_HASH\"}" > webver.json
           cat webver.json; unzip -l web.zip | tail -1
@@ -38,9 +39,10 @@ jobs:
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Wakey 1.0.${{ github.run_number }}
-          body: Android app. On your phone, download wakey.apk and open it to install.
+          body: Android app. On your phone, download wakey.apk and open it to install. wakey-guard.apk is the optional add-on that blocks the power menu while an alarm rings.
           files: |
             wakey.apk
+            wakey-guard.apk
             web.zip
             webver.json
           make_latest: true

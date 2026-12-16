@@ -80,6 +80,7 @@ class RingService : Service() {
         val name = (i.getStringExtra("sound")?.takeIf { it.isNotEmpty() } ?: s.optString("sound", "smoke"))
         val res = resources.getIdentifier("ring_$name", "raw", packageName).takeIf { it != 0 } ?: R.raw.ring_smoke
         ringing = true; muted = false; startT = SystemClock.elapsedRealtime()
+        GuardLink.tell(this, true)
         wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wakey:ring").apply { acquire(60 * 60 * 1000L) }
         player = MediaPlayer().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())

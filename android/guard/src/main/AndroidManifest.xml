@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries><package android:name="app.wakey" /></queries>
+    <application android:label="Wakey Guard" android:icon="@mipmap/ic_launcher" android:allowBackup="false">
+        <!-- Opening the app just opens Accessibility settings to switch the guard on. -->
+        <activity android:name=".SetupActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Wakey tells the guard when an alarm starts and ends. -->
+        <receiver android:name=".StateReceiver" android:exported="true">
+            <intent-filter><action android:name="app.wakey.guard.STATE" /></intent-filter>
+        </receiver>
+        <service android:name=".GuardService" android:exported="false" android:label="@string/guard_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/guard_service" />
+        </service>
+    </application>
+</manifest>

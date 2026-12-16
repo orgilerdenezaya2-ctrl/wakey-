@@ -35,6 +35,7 @@ class Bridge(private val a: MainActivity) {
     @JavascriptInterface fun setLock(on: Boolean) {
         // Remembered on disk: if the phone is switched off during an alarm, it rings again after restart.
         val p = Alarms.prefs(c); if (on != p.getBoolean("sessionActive", false)) p.edit().putBoolean("sessionActive", on).putLong("sessionSince", System.currentTimeMillis()).apply()
+        GuardLink.tell(c, on)
         a.setLocked(on)
     }
     /** true once after the phone restarted (or the power menu was used) during an alarm. */
@@ -60,7 +61,8 @@ class Bridge(private val a: MainActivity) {
             .put("exact", Alarms.canExact(c))
             .put("fullscreen", if (Build.VERSION.SDK_INT >= 34) nm.canUseFullScreenIntent() else true)
             .put("battery", pm.isIgnoringBatteryOptimizations(c.packageName))
-            .put("guard", GuardService.enabled(c))
+            .put("guard", GuardLink.installed(c) && GuardLink.enabled(c))
+            .put("guardInstalled", GuardLink.installed(c))
             .toString()
     }
 
@@ -70,7 +72,8 @@ class Bridge(private val a: MainActivity) {
             "exact" -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg) else null
             "fullscreen" -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg) else null
             "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
-            "guard" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            "guard" -> if (GuardLink.installed(c)) Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                else Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/orgilerdenezaya2-ctrl/wakey-/releases/latest/download/wakey-guard.apk"))
             else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
         } ?: Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
         try { a.startActivity(i) } catch (e: Exception) { try { a.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) } catch (e2: Exception) { } }

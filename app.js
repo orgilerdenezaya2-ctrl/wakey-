@@ -396,7 +396,7 @@ ${row('notifications', 'Notifications', 'Needed to ring when Wakey is closed')}
 ${row('exact', 'Exact alarms', 'Rings at the exact minute')}
 ${row('fullscreen', 'Full-screen alarm', 'Opens Wakey over the lock screen')}
 ${row('battery', 'Battery: unrestricted', 'Stops Samsung from killing Wakey at night')}
-${row('guard', 'Block power off', 'While ringing, closes the power menu and quick panel. Tap Fix, then Installed apps > Wakey > On. If it is greyed out: App info > ⋮ > Allow restricted settings.')}
+${row('guard', 'Block power off', st.guardInstalled ? 'Tap Fix > Installed apps > Wakey Guard > On. Greyed out? Wakey Guard App info > ⋮ > Allow restricted settings.' : 'Needs the small Wakey Guard add-on. Tap Fix to download it and install it.')}
 <p class="note">While an alarm rings, the volume buttons and Back are blocked, and Wakey keeps the alarm volume at your max.</p></div>`;
 }
 function viewSettings() {
@@ -461,7 +461,7 @@ ${NATIVE ? phoneSetupHTML() : ''}<div class="sec"><h2>Install</h2></div>
 <div class="card"><p class="note" style="margin-top:0">In Chrome: menu (⋮) → <b>Add to Home screen</b> → Install. Wakey then opens like an app.</p>
 <button class="btn sm danger" data-a="reset">Erase all data</button></div>
 ${NATIVE ? `<div class="sec"><h2>Updates</h2></div><div class="card"><div class="row"><div class="lb">Wakey ${esc(appVer().name || '')}<small>Screens build ${appVer().web || '?'}. Small updates install by themselves when you open Wakey.</small></div><button class="btn sm ghost" data-a="checkupd">Check now</button></div></div>` : ''}
-<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 2.4</p>`;
+<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 2.5</p>`;
 }
 
 /* ---------- alarm editor ---------- */
@@ -972,7 +972,7 @@ load(); applyTheme(); render();
 if (S.session) { if (S.session.phase === 'done') renderDone(); else if (NATIVE) renderSession(); else renderTapToResume(); }
 setInterval(tick, 1000); tick(); keepAwake();
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
-window.WAKEY_VERSION = '2.4';
+window.WAKEY_VERSION = '2.5';
 if ('serviceWorker' in navigator) { let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rl || !navigator.serviceWorker.controller) return; rl = true; if (!S.session) location.reload(); }); }
 window.Wakey = { S: () => S, startSession, save, render };
 window.WAKEY_OK = true;

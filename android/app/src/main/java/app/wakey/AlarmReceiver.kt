@@ -64,3 +64,21 @@ class BootReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/** Wakey Guard saw the power menu open during an alarm. */
+class EscapeReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, intent: Intent) { Alarms.prefs(c).edit().putBoolean("triedPowerOff", true).apply() }
+}
+
+/** The Wakey Guard add-on (separate app, holds the Accessibility part). */
+object GuardLink {
+    const val PKG = "app.wakey.guard"
+    fun installed(c: Context) = try { c.packageManager.getPackageInfo(PKG, 0); true } catch (e: Exception) { false }
+    fun enabled(c: Context): Boolean {
+        val list = android.provider.Settings.Secure.getString(c.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        return list.split(':').any { it.startsWith("$PKG/") }
+    }
+    fun tell(c: Context, active: Boolean) {
+        try { c.sendBroadcast(Intent("app.wakey.guard.STATE").setClassName(PKG, "$PKG.StateReceiver").putExtra("active", active).addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)) } catch (e: Exception) { }
+    }
+}
