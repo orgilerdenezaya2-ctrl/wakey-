@@ -22,6 +22,7 @@ class RingService : Service() {
     companion object {
         @Volatile var ringing = false
         fun start(c: Context, sound: String, quick: Boolean, alarmId: String) {
+            if (sound.isNotEmpty()) Alarms.prefs(c).edit().putString("lastSound", sound).apply()
             val i = Intent(c, RingService::class.java).setAction("start").putExtra("sound", sound).putExtra("quick", quick).putExtra("alarmId", alarmId)
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
         }

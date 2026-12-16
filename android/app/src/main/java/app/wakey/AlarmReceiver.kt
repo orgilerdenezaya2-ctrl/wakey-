@@ -53,5 +53,14 @@ class AlarmReceiver : BroadcastReceiver() {
 }
 
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, intent: Intent) { Alarms.scheduleAll(c) }
+    override fun onReceive(c: Context, intent: Intent) {
+        Alarms.scheduleAll(c)
+        // The phone was turned off (or restarted) while an alarm was still running: ring again right away.
+        val pr = Alarms.prefs(c)
+        val boot = intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == "android.intent.action.QUICKBOOT_POWERON"
+        if (boot && pr.getBoolean("sessionActive", false) && System.currentTimeMillis() - pr.getLong("sessionSince", 0) < 4 * 3600 * 1000L) {
+            pr.edit().putBoolean("rebooted", true).putString("launchAlarm", "resume").putLong("launchAt", System.currentTimeMillis()).apply()
+            RingService.start(c, pr.getString("lastSound", "") ?: "", false, "resume")
+        }
+    }
 }

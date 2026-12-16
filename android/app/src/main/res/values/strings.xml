@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guard_label">Wakey: block power off while ringing</string>
+    <string name="guard_desc">Only while a Wakey alarm is ringing or its challenges are open, this closes the power menu and the quick settings panel so you cannot turn the phone off to escape. It does nothing at any other time and reads nothing on your screen.</string>
+</resources>

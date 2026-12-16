@@ -396,6 +396,7 @@ ${row('notifications', 'Notifications', 'Needed to ring when Wakey is closed')}
 ${row('exact', 'Exact alarms', 'Rings at the exact minute')}
 ${row('fullscreen', 'Full-screen alarm', 'Opens Wakey over the lock screen')}
 ${row('battery', 'Battery: unrestricted', 'Stops Samsung from killing Wakey at night')}
+${row('guard', 'Block power off', 'While ringing, closes the power menu and quick panel. Tap Fix, then Installed apps > Wakey > On. If it is greyed out: App info > ⋮ > Allow restricted settings.')}
 <p class="note">While an alarm rings, the volume buttons and Back are blocked, and Wakey keeps the alarm volume at your max.</p></div>`;
 }
 function viewSettings() {
@@ -460,7 +461,7 @@ ${NATIVE ? phoneSetupHTML() : ''}<div class="sec"><h2>Install</h2></div>
 <div class="card"><p class="note" style="margin-top:0">In Chrome: menu (⋮) → <b>Add to Home screen</b> → Install. Wakey then opens like an app.</p>
 <button class="btn sm danger" data-a="reset">Erase all data</button></div>
 ${NATIVE ? `<div class="sec"><h2>Updates</h2></div><div class="card"><div class="row"><div class="lb">Wakey ${esc(appVer().name || '')}<small>Screens build ${appVer().web || '?'}. Small updates install by themselves when you open Wakey.</small></div><button class="btn sm ghost" data-a="checkupd">Check now</button></div></div>` : ''}
-<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 2.3</p>`;
+<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 2.4</p>`;
 }
 
 /* ---------- alarm editor ---------- */
@@ -899,6 +900,16 @@ document.addEventListener('visibilitychange', () => {
   else { if (s && s.left) { s.left = false; addExtra(); } keepAwake(); if (s && !Snd.ready()) renderTapToResume(); }
 });
 
+/* ---------- turning the phone off does not help ---------- */
+// The phone was restarted, or the power menu was opened, during an alarm: the alarm is back, plus one extra challenge.
+function escapeTick() {
+  if (!NATIVE || !NATIVE.takeEscape) return;
+  const why = NATIVE.takeEscape(); if (!why || !S.session || S.session.phase === 'done') return;
+  if (set().leavePenalty) addExtra();
+  toast(why === 'reboot' ? 'Turning the phone off does not stop Wakey! +1 extra challenge' : 'No turning off! +1 extra challenge', 4500);
+}
+if (NATIVE) setInterval(escapeTick, 2500);
+
 /* ---------- self-update (Android app) ---------- */
 // Small updates (screens, cats, challenges) download by themselves and apply when no alarm is running.
 // Bigger updates (phone side) show a banner with an Install button.
@@ -961,7 +972,7 @@ load(); applyTheme(); render();
 if (S.session) { if (S.session.phase === 'done') renderDone(); else if (NATIVE) renderSession(); else renderTapToResume(); }
 setInterval(tick, 1000); tick(); keepAwake();
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
-window.WAKEY_VERSION = '2.3';
+window.WAKEY_VERSION = '2.4';
 if ('serviceWorker' in navigator) { let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rl || !navigator.serviceWorker.controller) return; rl = true; if (!S.session) location.reload(); }); }
 window.Wakey = { S: () => S, startSession, save, render };
 window.WAKEY_OK = true;
@@ -970,6 +981,7 @@ window.wakeyNativeRing = () => {
   if (!NATIVE) return; const id = NATIVE.takeLaunchAlarm(); if (!id) return;
   if (S.session) { if (S.session.phase === 'ring' || S.session.phase === 'chal') renderSession(); return; }
   if (id === 'check') { checkTick(); return; }
+  if (id === 'resume') { try { NATIVE.ringStop(); NATIVE.setLock(false); } catch (e) { } return; } // nothing left to resume
   const a = S.alarms.find(x => x.id === id); if (!a) return;
   const n = new Date(); S.fired[a.id] = `${dkey(n)} ${pad2(n.getHours())}:${pad2(n.getMinutes())}`; if (!a.days.length) a.enabled = false;
   startSession(a);

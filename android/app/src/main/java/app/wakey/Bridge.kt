@@ -32,7 +32,17 @@ class Bridge(private val a: MainActivity) {
     @JavascriptInterface fun ringMute(on: Boolean) = RingService.send(c, "mute", on)
     @JavascriptInterface fun ringStop() = RingService.send(c, "stop")
     @JavascriptInterface fun isRinging() = RingService.ringing
-    @JavascriptInterface fun setLock(on: Boolean) = a.setLocked(on)
+    @JavascriptInterface fun setLock(on: Boolean) {
+        // Remembered on disk: if the phone is switched off during an alarm, it rings again after restart.
+        val p = Alarms.prefs(c); if (on != p.getBoolean("sessionActive", false)) p.edit().putBoolean("sessionActive", on).putLong("sessionSince", System.currentTimeMillis()).apply()
+        a.setLocked(on)
+    }
+    /** true once after the phone restarted (or the power menu was used) during an alarm. */
+    @JavascriptInterface fun takeEscape(): String {
+        val p = Alarms.prefs(c); val r = when { p.getBoolean("rebooted", false) -> "reboot"; p.getBoolean("triedPowerOff", false) -> "power"; else -> "" }
+        if (r.isNotEmpty()) p.edit().remove("rebooted").remove("triedPowerOff").apply()
+        return r
+    }
 
     /** The alarm that opened the app ("" if none). Only counts if it fired in the last 30 minutes. */
     @JavascriptInterface fun takeLaunchAlarm(): String {
@@ -50,6 +60,7 @@ class Bridge(private val a: MainActivity) {
             .put("exact", Alarms.canExact(c))
             .put("fullscreen", if (Build.VERSION.SDK_INT >= 34) nm.canUseFullScreenIntent() else true)
             .put("battery", pm.isIgnoringBatteryOptimizations(c.packageName))
+            .put("guard", GuardService.enabled(c))
             .toString()
     }
 
@@ -59,6 +70,7 @@ class Bridge(private val a: MainActivity) {
             "exact" -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg) else null
             "fullscreen" -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg) else null
             "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
+            "guard" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
         } ?: Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
         try { a.startActivity(i) } catch (e: Exception) { try { a.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) } catch (e2: Exception) { } }
