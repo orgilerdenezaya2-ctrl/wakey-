@@ -461,7 +461,7 @@ ${NATIVE ? phoneSetupHTML() : ''}<div class="sec"><h2>Install</h2></div>
 <div class="card"><p class="note" style="margin-top:0">In Chrome: menu (⋮) → <b>Add to Home screen</b> → Install. Wakey then opens like an app.</p>
 <button class="btn sm danger" data-a="reset">Erase all data</button></div>
 ${NATIVE ? `<div class="sec"><h2>Updates</h2></div><div class="card"><div class="row"><div class="lb">Wakey ${esc(appVer().name || '')}<small>Screens build ${appVer().web || '?'}. Small updates install by themselves when you open Wakey.</small></div><button class="btn sm ghost" data-a="checkupd">Check now</button></div></div>` : ''}
-<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 2.5</p>`;
+<p class="note" style="text-align:center">Wakey ${NATIVE ? 'Android' : 'web'} version 2.6</p>`;
 }
 
 /* ---------- alarm editor ---------- */
@@ -972,11 +972,10 @@ load(); applyTheme(); render();
 if (S.session) { if (S.session.phase === 'done') renderDone(); else if (NATIVE) renderSession(); else renderTapToResume(); }
 setInterval(tick, 1000); tick(); keepAwake();
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
-window.WAKEY_VERSION = '2.5';
+window.WAKEY_VERSION = '2.6';
 if ('serviceWorker' in navigator) { let rl = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (rl || !navigator.serviceWorker.controller) return; rl = true; if (!S.session) location.reload(); }); }
 window.Wakey = { S: () => S, startSession, save, render };
 window.WAKEY_OK = true;
-if (NATIVE && NATIVE.ready) try { NATIVE.ready(); } catch (e) { }
 window.wakeyNativeRing = () => {
   if (!NATIVE) return; const id = NATIVE.takeLaunchAlarm(); if (!id) return;
   if (S.session) { if (S.session.phase === 'ring' || S.session.phase === 'chal') renderSession(); return; }
@@ -987,3 +986,5 @@ window.wakeyNativeRing = () => {
   startSession(a);
 };
 if (NATIVE) { syncNative(); window.wakeyNativeRing(); if (S.session && S.session.phase !== 'done' && !NATIVE.isRinging() && S.session.phase !== 'snooze') Snd.start(S.session.sound, true); }
+// Tell the Android app the first screen (ring screen if an alarm is on) is drawn, so it removes its instant splash.
+if (NATIVE && NATIVE.ready) requestAnimationFrame(() => { try { NATIVE.ready(); } catch (e) { } });

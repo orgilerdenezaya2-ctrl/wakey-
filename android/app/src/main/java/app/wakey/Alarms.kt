@@ -63,6 +63,12 @@ object Alarms {
             val days = (0 until d.length()).map { d.getInt(it) }
             val t = nextFire(a.optString("time"), days) ?: continue
             setAt(c, t, pi)
+            // Warm up 2 minutes early: load the web engine so the ring screen opens fast.
+            val warm = alarmPi(c, id.hashCode() xor 0x5A5A) { putExtra("kind", "prewarm") }
+            am.cancel(warm)
+            if (t - System.currentTimeMillis() > 150000) try {
+                if (canExact(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t - 120000, warm) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t - 120000, warm)
+            } catch (e: SecurityException) { }
         }
         for (id in old) if (id !in now) am.cancel(alarmPi(c, id.hashCode()) { putExtra("kind", "alarm"); putExtra("id", id) })
         pr.edit().putStringSet("scheduled", now).apply()

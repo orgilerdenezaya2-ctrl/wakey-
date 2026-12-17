@@ -16,7 +16,7 @@ class Bridge(private val a: MainActivity) {
 
     @JavascriptInterface fun isNative() = true
     /** The web app started fine (an update that never says this is rolled back). */
-    @JavascriptInterface fun ready() { a.jsReady = true }
+    @JavascriptInterface fun ready() { a.jsReady = true; a.hideSplash() }
     @JavascriptInterface fun appVersion(): String = JSONObject().put("app", BuildConfig.VERSION_CODE).put("web", Updater.webBuild(c)).put("name", BuildConfig.VERSION_NAME).toString()
     @JavascriptInterface fun checkUpdate(force: Boolean) = Updater.check(c, force) { a.toJs("window.wakeyUpdate && window.wakeyUpdate($it)") }
     @JavascriptInterface fun installApk() = Updater.installApk(a) { a.toJs("window.wakeyApk && window.wakeyApk(${JSONObject.quote(it)})") }

@@ -36,6 +36,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 RingService.start(c, "", true, "check")
             }
             "check" -> showCheck(c)
+            "prewarm" -> try { android.webkit.WebSettings.getDefaultUserAgent(c) } catch (e: Exception) { }
         }
     }
 

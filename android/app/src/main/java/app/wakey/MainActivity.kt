@@ -18,6 +18,20 @@ import java.io.InputStream
 class MainActivity : Activity() {
     lateinit var web: WebView
     @Volatile var jsReady = false
+    private var splash: android.view.View? = null
+    /** Native "Wake up!" screen shown at once, before the web part has started (no black screen). */
+    private fun buildSplash(): android.view.View {
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER
+            setBackgroundColor(0xFF4A1838.toInt()); isClickable = true
+        }
+        val ring = RingService.ringing || intent?.hasExtra("alarmId") == true
+        box.addView(android.widget.ImageView(this).apply { setImageResource(if (ring) R.drawable.cat_noir_excited else R.drawable.cat_noir_sleepy) }, android.widget.LinearLayout.LayoutParams((resources.displayMetrics.density * 200).toInt(), (resources.displayMetrics.density * 200).toInt()))
+        box.addView(android.widget.TextView(this).apply { text = if (ring) "Wake up!" else "Wakey"; textSize = 40f; setTextColor(0xFFFFFFFF.toInt()); typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = android.view.Gravity.CENTER })
+        box.addView(android.widget.TextView(this).apply { text = if (ring) "Getting your challenges ready…" else ""; textSize = 16f; setTextColor(0xFFF4B8CC.toInt()); gravity = android.view.Gravity.CENTER })
+        return box
+    }
+    fun hideSplash() = runOnUiThread { splash?.let { v -> v.animate().alpha(0f).setDuration(150).withEndAction { (v.parent as? android.view.ViewGroup)?.removeView(v) }.start() }; splash = null }
     fun toJs(code: String) = runOnUiThread { if (loaded) web.evaluateJavascript(code, null) }
     @Volatile var lock = false
     private var pendingPerm: PermissionRequest? = null
@@ -30,7 +44,7 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", AssetHandler()).build()
         web = WebView(this)
-        web.setBackgroundColor(0xFF0E080D.toInt())
+        web.setBackgroundColor(0xFF4A1838.toInt())
         with(web.settings) {
             javaScriptEnabled = true; domStorageEnabled = true; databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
@@ -61,7 +75,10 @@ class MainActivity : Activity() {
                 }
             }
         }
-        setContentView(web)
+        val root = android.widget.FrameLayout(this)
+        root.addView(web); splash = buildSplash().also { root.addView(it) }
+        setContentView(root)
+        web.postDelayed({ hideSplash() }, 15000) // never cover the app for long
         web.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
         val want = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33) want.add(Manifest.permission.POST_NOTIFICATIONS)
@@ -121,7 +138,7 @@ class MainActivity : Activity() {
     /** Serves the bundled web app with the right file types (module scripts, wasm, models). */
     inner class AssetHandler : WebViewAssetLoader.PathHandler {
         private val types = mapOf("html" to "text/html", "js" to "text/javascript", "mjs" to "text/javascript", "css" to "text/css", "json" to "application/json",
-            "wasm" to "application/wasm", "svg" to "image/svg+xml", "png" to "image/png", "task" to "application/octet-stream", "wav" to "audio/wav")
+            "wasm" to "application/wasm", "svg" to "image/svg+xml", "png" to "image/png", "task" to "application/octet-stream", "wav" to "audio/wav", "woff2" to "font/woff2")
         override fun handle(path: String): WebResourceResponse? {
             val clean = path.substringBefore("?")
             return try {

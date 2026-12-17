@@ -15,7 +15,7 @@ jobs:
       - name: Bundle the web app into the APK
         run: |
           mkdir -p android/app/src/main/assets/web
-          cp -r index.html *.js *.css manifest.json icons models vendor android/app/src/main/assets/web/
+          cp -r index.html *.js *.css manifest.json icons fonts models vendor android/app/src/main/assets/web/
           rm -f android/app/src/main/assets/web/sw.js
           # stop the build if index.html loads a file that is not in the app
           for f in $(grep -o 'src="[^"?]*' index.html | cut -d'"' -f2); do test -f "android/app/src/main/assets/web/$f" || { echo "MISSING $f"; exit 1; }; done

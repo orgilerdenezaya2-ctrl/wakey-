@@ -82,6 +82,8 @@ class RingService : Service() {
         ringing = true; muted = false; startT = SystemClock.elapsedRealtime()
         GuardLink.tell(this, true)
         wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wakey:ring").apply { acquire(60 * 60 * 1000L) }
+        // Light up the screen right away, even if Android delays the full-screen alarm.
+        @Suppress("DEPRECATION") try { (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE, "wakey:screen").acquire(15000) } catch (e: Exception) { }
         player = MediaPlayer().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             val afd = resources.openRawResourceFd(res); setDataSource(afd.fileDescriptor, afd.startOffset, afd.length); afd.close()
