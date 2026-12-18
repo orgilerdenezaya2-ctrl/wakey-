@@ -18,6 +18,18 @@ import java.io.InputStream
 class MainActivity : Activity() {
     lateinit var web: WebView
     @Volatile var jsReady = false
+    private var fileCb: ValueCallback<Array<Uri>>? = null
+    private var photoUri: Uri? = null
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(rc: Int, res: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(rc, res, data)
+        if (rc != 21) return
+        val cb = fileCb ?: return; fileCb = null
+        if (res != RESULT_OK) { cb.onReceiveValue(null); return }
+        val picked = data?.data
+        cb.onReceiveValue(arrayOf(picked ?: photoUri ?: run { cb.onReceiveValue(null); return }))
+    }
     private var splash: android.view.View? = null
     /** Native "Wake up!" screen shown at once, before the web part has started (no black screen). */
     private fun buildSplash(): android.view.View {
@@ -68,6 +80,20 @@ class MainActivity : Activity() {
             }
         }
         web.webChromeClient = object : WebChromeClient() {
+            // "Take photo" buttons: open the phone camera and hand the picture back to the page.
+            override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
+                fileCb?.onReceiveValue(null); fileCb = cb
+                return try {
+                    val dir = java.io.File(cacheDir, "photos").apply { mkdirs() }
+                    val f = java.io.File(dir, "shot.jpg").apply { delete() }
+                    photoUri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f)
+                    val cam = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, photoUri)
+                        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (p.isCaptureEnabled) startActivityForResult(cam, 21)
+                    else startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), "Photo").putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cam)), 21)
+                    true
+                } catch (e: Exception) { fileCb = null; cb.onReceiveValue(null); false }
+            }
             override fun onPermissionRequest(req: PermissionRequest) {
                 runOnUiThread {
                     val need = needed(req)
