@@ -59,6 +59,19 @@
   async function openCam(box, facing, withAudio) {
     const mode = window.Wakey.S().settings.camMode;
     if (mode === 'photo' || LIVE_OK === false || !navigator.mediaDevices?.getUserMedia) return null;
+    // The camera can still be busy for a moment after the previous challenge (or the video recorder) let go of it,
+    // so try a few times before giving up. Only "permission denied" / "no camera" turn live mode off.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try { return await openCam1(box, facing, withAudio); }
+      catch (e) {
+        const name = e && e.name;
+        if (name === 'NotAllowedError' || name === 'NotFoundError' || name === 'SecurityError') { if (mode === 'auto') LIVE_OK = false; return null; }
+        await new Promise(r => setTimeout(r, 700 + attempt * 300));
+      }
+    }
+    return null;
+  }
+  async function openCam1(box, facing, withAudio) {
     try {
       const vc = { facingMode: facing, width: { ideal: facing === 'user' ? 640 : 1280 }, height: { ideal: facing === 'user' ? 480 : 720 } };
       // Sound for the wake-up video: raw mic (no echo cancelling) so the alarm song is heard too.
@@ -71,8 +84,7 @@
       if (facing === 'user') box.classList.add('mirror');
       return { v, stream, stop: () => stream.getTracks().forEach(t => t.stop()) };
     } catch (e) {
-      if (mode === 'auto') LIVE_OK = false;
-      return null;
+      throw e;
     }
   }
   /* Film the camera stream (wake-up video). Chunks go straight to the app every second, so long videos
@@ -157,8 +169,9 @@
     return { box: host.querySelector('#cbox'), cv: host.querySelector('#cover'), msg: t => { const m = host.querySelector('#cmsg'); if (m) { m.textContent = t; m.style.display = t ? '' : 'none'; } }, foot: host.querySelector('#cfoot'), target: host.querySelector('#ctarget') };
   }
   function photoFallback(ui, facing, onImage, label = 'Take photo') {
-    ui.msg('Live camera is not available here. Take a photo instead.');
-    ui.foot.innerHTML = `<button class="btn ac wide" id="snap" style="min-height:58px">${label}</button>`;
+    ui.msg('The live camera did not start. Tap "Try live camera again", or take a photo.');
+    ui.foot.innerHTML = `<button class="btn ac wide" id="snap" style="min-height:58px">${label}</button>` + (window.Wakey.S().settings.camMode !== 'photo' ? `<button class="btn wide" id="relive" style="min-height:52px">Try live camera again</button>` : '');
+    const rl = ui.foot.querySelector('#relive'); if (rl) rl.onclick = () => { LIVE_OK = null; if (window.Wakey.S().session && window.Wakey.renderSession) window.Wakey.renderSession(); };
     ui.foot.querySelector('#snap').onclick = async () => {
       const img = await takePhoto(facing); if (!img) return;
       ui.box.querySelectorAll('img').forEach(x => x.remove()); img.style.objectFit = 'contain'; ui.box.prepend(img); ui.msg('Checking…');
